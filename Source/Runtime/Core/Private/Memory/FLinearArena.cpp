@@ -1,4 +1,4 @@
-#include "Memory/LinearArena.h"
+#include "Memory/FLinearArena.h"
 #include <cstdint>
 
 FPlatformMemoryResult FLinearArena::TryInitialize(SIZE_T Capacity) noexcept

@@ -23,7 +23,7 @@ else()
 	message(FATAL_ERROR "Core Currently requires Windows x64. Other Operating system memory allocation system is not existed")
 endif()
 
-add_library(Core SHARED ${CORE_SOURCES} "Public/Memory/LinearArena.h" "Private/Memory/FLinearArena.cpp")
+add_library(Core SHARED ${CORE_SOURCES} "Public/Memory/FLinearArena.h" "Private/Memory/FLinearArena.cpp")
 target_link_libraries(Core PRIVATE kernel32)
 
 target_include_directories(Core

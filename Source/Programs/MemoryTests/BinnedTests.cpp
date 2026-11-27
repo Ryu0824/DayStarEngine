@@ -1,4 +1,4 @@
-#include "HAL/MallocBinned.h"
+#include "Memory/MallocBinned.h"
 #include "TestCheck.h"
 #include <cstdint>
 #include <cstring>
@@ -25,7 +25,7 @@ int main(int argc, char** argv)
 #ifdef DAYSTAR_TEST_BINNED_PLATFORM
 	if (argc > 1 && std::strcmp(argv[1], "page16k") == 0)GBinnedTestPageSize = 16384;
 #endif
-	FMallocBinned A;
+	FMallocBinned A(FBinnedCacheConfig{ 0,0 });
 	if (argc > 1)
 	{
 		if (std::strcmp(argv[1], "badalign") == 0) { (void)A.TryMalloc(10, 3);return 1; }

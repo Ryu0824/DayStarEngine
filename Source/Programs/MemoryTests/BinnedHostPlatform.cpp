@@ -9,7 +9,7 @@
 int GBinnedTestFailAfter = -1;
 std::size_t GBinnedTestPageSize = 4096;
 std::unordered_map<void*, std::size_t> GBinnedTestRegions;
-std::size_t GetBinnedTestOutstanding() { return GBinnedTestRegions.size(); }
+std::size_t GBinnedTestOutstanding() { return GBinnedTestRegions.size(); }
 
 FPlatformMemoryConstants FPlatformMemory::GetMemoryConstants() noexcept { return { GBinnedTestPageSize,64 * 1024 }; }
 FPlatformMemoryCapabilities FPlatformMemory::GetMemoryCapabilities() noexcept { return {}; }
