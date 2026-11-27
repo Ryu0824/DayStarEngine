@@ -1,5 +1,5 @@
 set(CORE_SOURCES
-	Private/HAL/FMemory.cpp
+	Private/Memory/FMemory.cpp
 	Private/Containers/UnrealString.cpp
 	Private/HAL/PlatformMisc.cpp
 	Private/Logging/LogMacros.cpp
@@ -10,10 +10,11 @@ set(CORE_SOURCES
 	Private/Modules/ModuleManager.cpp
 	Private/CoreGlobals.cpp
 	Private/HAL/PageRegion.cpp
-	Private/HAL/FMalloc.cpp
-	Private/HAL/MallocSystem.cpp
-	Private/HAL/SystemHeap.cpp
-	Private/HAL/MallocBinned.cpp
+	Private/Memory/FMalloc.cpp
+	Private/Memory/MallocSystem.cpp
+	Private/Memory/SystemHeap.cpp
+	Private/Memory/MallocBinned.cpp
+	Private/Memory/FLinearArena.cpp
 )
 
 if(WIN32)
@@ -22,7 +23,7 @@ else()
 	message(FATAL_ERROR "Core Currently requires Windows x64. Other Operating system memory allocation system is not existed")
 endif()
 
-add_library(Core SHARED ${CORE_SOURCES})
+add_library(Core SHARED ${CORE_SOURCES} "Public/Memory/LinearArena.h" "Private/Memory/FLinearArena.cpp")
 target_link_libraries(Core PRIVATE kernel32)
 
 target_include_directories(Core

@@ -57,9 +57,9 @@ endif()
 option(DAYSTAR_BUILD_MEMORY_FAULT_TESTS "Build isolated memory fault-injection tests" ON)
 if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
 	daystar_add_memory_isolated(MemorySystemInjectedTests
-		"${MemoryCoreRoot}/Private/HAL/FMalloc.cpp"
-		"${MemoryCoreRoot}/Private/HAL/FMemory.cpp"
-		"${MemoryCoreRoot}/Private/HAL/MallocSystem.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMalloc.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMemory.cpp"
+		"${MemoryCoreRoot}/Private/Memory/MallocSystem.cpp"
 		HostEmergency.cpp FakeSystemHeap.cpp SystemMemoryTests.cpp
 	)
 	target_compile_definitions(MemorySystemInjectedTests PRIVATE DAYSTAR_TEST_SYSTEM_HEAP)
@@ -70,9 +70,9 @@ if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
 	daystar_add_memory_exit_case(Memory.SystemFatalRealloc MemorySystemInjectedTests fatal-realloc 94)
 	
 	daystar_add_memory_isolated(MemoryBinnedHostTests
-		"${MemoryCoreRoot}/Private/HAL/FMalloc.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMalloc.cpp"
 		"${MemoryCoreRoot}/Private/HAL/PageRegion.cpp"
-		"${MemoryCoreRoot}/Private/HAL/MallocBinned.cpp"
+		"${MemoryCoreRoot}/Private/Memory/MallocBinned.cpp"
 		BinnedHostPlatform.cpp BinnedTests.cpp
 	)
 	target_compile_definitions(MemoryBinnedHostTests PRIVATE DAYSTAR_TEST_BINNED_PLATFORM)

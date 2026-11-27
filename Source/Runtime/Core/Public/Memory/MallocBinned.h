@@ -1,5 +1,11 @@
 #pragma once
-#include "HAL/FMalloc.h"
+#include "Memory/FMalloc.h"
+
+struct FBinnedCacheConfig
+{
+	SIZE_T MaxCachedSlabsPerClass = 1;
+	SIZE_T MaxCachedBytes = 2 * 1024 * 1024;
+};
 
 struct FBinnedMemoryStats
 {
@@ -11,13 +17,22 @@ struct FBinnedMemoryStats
 	SIZE_T SlabCount = 0;
 	SIZE_T LargeRegionCount = 0;
 	SIZE_T PageAllocationCalls = 0;
+	SIZE_T CachedSlabCount = 0;
+	SIZE_T CachedDataBytes = 0;
+	SIZE_T CachedMetadataBytes = 0;
+	SIZE_T CacheHits = 0;
 };
 
 class CORE_API FMallocBinned final : public FMalloc
 {
 public:
 	FMallocBinned() noexcept;
+	explicit FMallocBinned(FBinnedCacheConfig InConfig) noexcept;
+
+	void Trim() noexcept;
+	[[nodisacrd]] FBinnedCacheConfig GetCacheConfig() const noexcept { return CacheConfig; }
 	~FMallocBinned() noexcept override;
+
 	FMallocBinned(const FMallocBinned&) = delete;
 	FMallocBinned& operator=(const FMallocBinned&) = delete;
 	FMallocBinned(FMallocBinned&&) = delete;
@@ -38,6 +53,9 @@ private:
 	static constexpr SIZE_T ClassCount = 24;
 	static constexpr SIZE_T BucketCount = 256;
 	SIZE_T PageSize;
+	FBinnedCacheConfig CacheConfig;
+	FSpan* Cached[ClassCount]{};
+	SIZE_T CachedCounts[ClassCount]{};
 	FSpan* Available[ClassCount]{};
 	FPageEntry* Directory[BucketCount]{};
 	FSpan* AllSpans = nullptr;
@@ -45,6 +63,8 @@ private:
 
 	FSpan* CreateSpan(SIZE_T ClassIndex, SIZE_T Size, SIZE_T Alignment) noexcept;
 	void DestroySpan(FSpan* Span) noexcept;
+	bool TryCacheSpan(FSpan* Span) noexcept;
+	void RemoveCached(FSpan* Span) noexcept;
 	void AddAvailable(FSpan* Span) noexcept;
 	void RemoveAvailable(FSpan* Span) noexcept;
 	void RegisterPages(FSpan* Span) noexcept;
