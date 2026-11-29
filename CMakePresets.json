@@ -74,7 +74,8 @@
       "configurePreset": "windows-vs2026-benchmark",
       "configuration": "Release",
       "targets": [
-        "MemoryBenchmarks"
+        "MemoryBenchmarks",
+        "LinearArenaBenchMarks"
       ]
     }
   ],

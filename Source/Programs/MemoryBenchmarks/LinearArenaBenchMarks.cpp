@@ -1,6 +1,9 @@
 #include "Memory/FLinearArena.h"
 #include "Memory/FMemory.h"
 #include "Memory/MallocBinned.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
@@ -23,7 +26,7 @@ namespace
 		const char* Name;
 		FMalloc* Heap;
 		FLinearArena* Arena;
-	}
+	};
 
 	void Replay(FBackend& Backend, const std::array<std::size_t, Slots>& Requests,
 		std::array<void*, Slots>& Pointers, bool Verify)
@@ -41,7 +44,7 @@ namespace
 					if (Verify && reinterpret_cast<std::uintptr_t>(P) % 16)
 						throw std::runtime_error("Alignment mismatch");
 					auto* Bytes = static_cast<volatile unsigned char*>(P);
-					Bytes[0] = 0x5A; Bytes[Requests[I] - 1] = OxA5;
+					Bytes[0] = 0x5A; Bytes[Requests[I] - 1] = 0xA5;
 				}
 				for (std::size_t I = 0;I < Slots;++I)
 				{
@@ -106,7 +109,7 @@ int main(int Argc, char** Argv)
 			throw std::runtime_error("Arena initialization failed");
 		FMallocBinned Binned;
 		FMalloc& System = FMemory::GetAllocator();
-		if (std::string(System.GetDescriptiveName()) != "Daystart CRT-backend system allocator")
+		if (std::string(System.GetDescriptiveName()) != "DayStar CRT-backend system allocator")
 			throw std::runtime_error("Update labels for changed System backend");
 		std::array<FBackend, 4> Backends{ { { "CRT",nullptr,nullptr },{ "System",&System,nullptr },
 			{ "BinnedCached",&Binned,nullptr },{ "LinearArena",nullptr,&Arena } } };
@@ -116,16 +119,85 @@ int main(int Argc, char** Argv)
 		Samples.imbue(std::locale::classic());
 		Summary.imbue(std::locale::classic());
 		Samples << std::setprecision(17);
-		summary << std::setprecision(17);
+		Summary << std::setprecision(17);
 
-		const auot RunId = std::chrono::duration_cast<std::chrono::milliseconds>(
+		const auto RunId = std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::system_clock::now().time_since_epoch()).count();
 #if defined(_WIN32)
 		constexpr const char* Platform = "Windows";
 #else
 		constexpr const char* Platform = "Host_mock_not_performance_basline"
 #endif
+	
+		const char* Header = "schema_version,run_id,platform,workload,slots,cycles,repeats,alignment,warmups,arena_cpacity_bytes,binned_cache_bytes,binned_cached_slabs_per_class,touch_policy,sizes,backend,";
+		Samples << Header << "round,order_position,elapsed_ns,ns_per_allocation_including_reclaim\n";
+		Summary << Header << "min_ns_per_allocation_including_reclaim,median_ns_per_allocation_including_reclaim,max_ns_per_allocation_including_reclaim\n";
 
-			const char* Header = "schema_version,run_id,platform,workload,slots,cycles,repeats,alignment,warmups,arena_cpacity"
+		for (std::size_t Case = 0;Case < Sizes.size();++Case)
+		{
+			Binned.Trim(); Arena.Reset();
+			std::array<std::size_t, Slots> Requests{};
+
+			for (std::size_t I = 0;I < Slots;++I)
+				Requests[I] = Case == Sizes.size() ? Sizes[I % Sizes.size()] : Sizes[Case];
+
+			const auto SizeLabel = Case == Sizes.size() ? std::string("mixed_cyclic") : std::to_string(Sizes[Case]);
+			std::array<void*, Slots> Pointers{};
+			std::array<std::vector<double>, 4> Results;
+			const auto Enviroment = [&](std::ostream& Out, std::size_t Backend)
+				{
+					Out << "arena_batch_v1," << RunId << ',' << Platform << ",batch_reclaim,256,4,12,16,1,2097152,2097152,1,volatile_first_last_byte,"
+						<< SizeLabel << ',' << Backends[Backend].Name << ',';
+				};
+
+			for (std::size_t B = 0;B < 4;B++)
+			{
+				Results[B].reserve(Repeats);
+				Replay(Backends[B], Requests, Pointers, true);
+				Replay(Backends[B], Requests, Pointers, false);
+			}
+			
+			for (std::size_t Round = 0;Round < Repeats;++Round)
+			{
+				for (std::size_t Position = 0;Position < 4;++Position)
+				{
+					const auto B = (Round + Case + Position) % 4;
+					const auto Begin = FClock::now();
+					Replay(Backends[B], Requests, Pointers, false);
+					const auto End = FClock::now();
+					const double Ns = std::chrono::duration<double, std::nano>(End - Begin).count();
+					if (Ns <= 0)
+						throw std::runtime_error("Clock resolution insufficient");
+					Results[B].push_back(Ns);
+					if (Binned.GetStats().ActiveAllocations || Arena.GetStats().UsedBytes)
+						throw std::runtime_error("Batch not reclaimed");
+				}
+			}
+
+			for (std::size_t B = 0;B < 4;++B)
+			{
+				for (std::size_t Round = 0;Round < Repeats;++Round)
+				{
+					Enviroment(Samples, B);
+					const auto Position = (B + 4 - ((Round + Case) % 4)) % 4 + 1;
+					Samples << Round + 1 << ',' << Position << ',' << Results[B][Round] << ',' << Results[B][Round] / (Slots * Cycles) << '\n';
+				}
+				auto& Values = Results[B];
+				std::sort(Values.begin(), Values.end());
+				Enviroment(Summary, B);
+				Summary << Values.front() / (Slots * Cycles) << ',' << (Values[5] + Values[6]) / (2 * Slots * Cycles) << ',' << Values.back() / (Slots * Cycles) << '\n';
+			}
+		}
+		Binned.Trim(); Arena.Release();
+		Samples.close(); Summary.close();
+		if (Samples.fail() || Summary.fail())
+			throw std::runtime_error("CSV Write failed");
+
+		std::cout << "COMPLETE:" << SamplesPath << " and " << SummaryPath << '\n';
+	}
+	catch (const std::exception& Error)
+	{
+		std::cerr << Error.what() << "\n Partial CSV is invalid.\n";
+		return 1;
 	}
 }
