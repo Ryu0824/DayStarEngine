@@ -129,11 +129,11 @@ int main(int Argc, char** Argv)
 		constexpr const char* Platform = "Host_mock_not_performance_basline"
 #endif
 	
-		const char* Header = "schema_version,run_id,platform,workload,slots,cycles,repeats,alignment,warmups,arena_cpacity_bytes,binned_cache_bytes,binned_cached_slabs_per_class,touch_policy,sizes,backend,";
+		const char* Header = "schema_version,run_id,platform,workload,slots,cycles,repeats,alignment,warmups,arena_capacity_bytes,binned_cache_bytes,binned_cached_slabs_per_class,touch_policy,sizes,backend,";
 		Samples << Header << "round,order_position,elapsed_ns,ns_per_allocation_including_reclaim\n";
 		Summary << Header << "min_ns_per_allocation_including_reclaim,median_ns_per_allocation_including_reclaim,max_ns_per_allocation_including_reclaim\n";
 
-		for (std::size_t Case = 0;Case < Sizes.size();++Case)
+		for (std::size_t Case = 0;Case <= Sizes.size();++Case)
 		{
 			Binned.Trim(); Arena.Reset();
 			std::array<std::size_t, Slots> Requests{};
