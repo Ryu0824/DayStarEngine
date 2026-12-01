@@ -9,7 +9,7 @@ public:
 	virtual ~FRenderCommand() = default;
 
 	virtual void DoTask(FRHICommandListImmediate& RHICmdList) = 0;
-	virtual const TCHAR* GetDebugName() const = 0;
+	virtual const DCHAR* GetDebugName() const = 0;
 };
 
 template<typename TStatId, typename TLambda>
@@ -17,32 +17,37 @@ class TLambdaRenderCommand : public FRenderCommand
 {
 	TLambda Lambda;
 public:
-	TLambdaRenderCommand(TLambda&& InLambda) : Lambda(std::move(InLambda)) {}
-
-	virtual void DoTask(FRHICommandListImmediate& RHICmdList) override
+	template<typename TCallable>
+	explicit TLambdaRenderCommand(TLambda&& InLambda) : Lambda(std::forward<TCallable>(InLambda)) {}
+	void DoTask(FRHICommandListImmediate& List) override
 	{
-		Lambda(RHICmdList);
+		Lambda(List);
 	}
-	virtual const TCHAR* GetDebugName() const override { return TStatId::Name(); }
+	const DCHAR* GetDebugName() const override { return TStatId::Name(); }
 };
 
 template<typename TStatId>
 struct FEnqueueCommandHelper
 {
 	template<typename TLambda>
-	void operator()(TLambda&& Lambda)
+	bool operator()(TLambda&& Lambda) const noexcept
 	{
-		FRenderCommandQueue::Get().EnqueueCommand(new TLambdaRenderCommand<TStatId, TLambda>(std::forward<TLambda>(Lambda)));
+		try
+		{
+			return FRenderCommandQueue::Get().EnqueueCommand(new TLambdaRenderCommand<TStatId, std::decay_t<TLambda>>(std::forward<TLambda>(Lambda)));
+		}
+		catch (...) { return false; }	
 	}
 };
 
-extern RENDERCORE_API void StartRenderingThread();
-extern RENDERCORE_API void StopRenderingThread();
+extern RENDERCORE_API bool StartRenderingThread() noexcept;
+extern RENDERCORE_API bool StopRenderingThread() noexcept;
 extern RENDERCORE_API bool IsInRenderingThread();
+extern RENDERCORE_API bool HasRenderingThreadFailed() noexcept;
 
 #define ENQUEUE_RENDER_COMMAND(CommandName) \
 	struct CommandName##_StatId \
 	{\
-		static const TCHAR* Name() { return TEXT(#CommandName);}\
+		static const DCHAR* Name() { return DTEXT(#CommandName);}\
 	};\
 	FEnqueueCommandHelper<CommandName##_StatId>()

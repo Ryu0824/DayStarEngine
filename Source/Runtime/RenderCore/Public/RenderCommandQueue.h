@@ -2,28 +2,47 @@
 #include "RenderCoreAPI.h"
 #include <queue>
 #include <mutex>
-#include <functional>
 #include <condition_variable>
-#include <atomic>
+#include <memory>
 
 class FRenderCommand;
+RENDERCORE_API bool StartRenderingThread() noexcept;
+RENDERCORE_API bool StopRenderingThread() noexcept;
 
-class RENDERCORE_API FRenderCommandQueue
+class RENDERCORE_API FRenderCommandQueue final
 {
 public:
 	static FRenderCommandQueue& Get();
 
-	void EnqueueCommand(FRenderCommand* Command);
-
-	void ExcuteCommands();
-
-	void RequestStop();
+	bool EnqueueCommand(FRenderCommand* Command) noexcept;
+	void RequestStop() noexcept;
+	bool HasFailed() const noexcept;
+	FRenderCommandQueue(const FRenderCommandQueue&) = delete;
+	FRenderCommandQueue& operator=(const FRenderCommandQueue&) = delete;
 
 private:
+	friend bool StartRenderingThread() noexcept;
+	friend bool StopRenderingThread() noexcept;
+	
 	FRenderCommandQueue() = default;
+	~FRenderCommandQueue();
 
-	std::queue<FRenderCommand*> CommandQueue;
-	std::mutex QueueMutex;
-	std::condition_variable QueueCondition;
-	std::atomic<bool> bIsRunning{ true };
+	bool PrepareStart() noexcept;
+	void Open() noexcept;
+	void ExecuteCommands() noexcept;
+	void CancelPending() noexcept;
+
+	enum class EState
+	{
+		Stopped,
+		Starting,
+		Accepting,
+		Draining
+	};
+
+	std::queue<std::unique_ptr<FRenderCommand>> Commands;
+	mutable std::mutex Mutex;
+	std::condition_variable Condition;
+	EState State = EState::Stopped;
+	bool Failed = false;
 };
