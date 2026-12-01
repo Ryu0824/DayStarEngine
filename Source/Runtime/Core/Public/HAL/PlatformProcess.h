@@ -4,7 +4,7 @@
 
 struct CORE_API FPlatformProcess
 {
-	static void* GetDllHandle(const TCHAR* Filename);
+	static void* GetDllHandle(const DCHAR* Filename);
 
 	static void FreeDllHandle(void* DllHandle);
 

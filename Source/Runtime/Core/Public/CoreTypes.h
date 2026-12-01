@@ -21,9 +21,9 @@ typedef size_t SIZE_T;
 #endif
 
 #if PLATFORM_WINDOWS
-typedef wchar_t TCHAR;
+typedef wchar_t DCHAR;
 #else
-typedef char16_t TCHAR;
+typedef char16_t DCHAR;
 #endif
 
-#define TEXT(x) L##x
+#define DTEXT(x) L##x

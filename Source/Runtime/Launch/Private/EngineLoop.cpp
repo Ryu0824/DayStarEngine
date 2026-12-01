@@ -1,4 +1,5 @@
 #include "EngineLoop.h"
+#include "Modules/ModuleManager.h"
 #include "CoreGlobals.h"
 #include "RenderingThread.h"
 #include "DynamicRHI.h"
@@ -6,6 +7,7 @@
 
 int32 FEngineLoop::PreInit(const TCHAR* CmdLine)
 {
+	FModuleManager::Get();
 	return 0;
 }
 
@@ -42,4 +44,5 @@ void FEngineLoop::Exit()
 
 	MainWindow.Reset();
 	Application.Reset();
+	FModuleManager::Get().UnloadAllModules();
 }

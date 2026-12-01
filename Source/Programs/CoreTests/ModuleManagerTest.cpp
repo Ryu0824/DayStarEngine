@@ -8,11 +8,6 @@ class ModuleTestFixture :public ::testing::Test
 protected:
 	void SetUp() override
 	{
-		if (!GMalloc)
-		{
-			FMemory::SetupMemoryPools();
-		}
-
 		GLog = new FOutputDeviceRedirector();
 	}
 
@@ -34,7 +29,7 @@ public:
 		bStartUpCalled = true;
 	}
 
-	virtual void ShutdownModule() override
+	virtual void ShutdownModule() noexcept override
 	{
 		bShutdownCalled = true;
 	}

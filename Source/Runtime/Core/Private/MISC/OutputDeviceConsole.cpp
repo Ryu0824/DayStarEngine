@@ -2,16 +2,16 @@
 #include "Logging/LogMacros.h"
 #include <cstdio>
 
-void FOutputDeviceConsole::Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category)
+void FOutputDeviceConsole::Serialize(const DCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category)
 {
-	const TCHAR* VerbosityStr = TEXT("LOG");
-	if (Verbosity & ELogVerbosity::Fatal) VerbosityStr = TEXT("FATAL");
-	else if (Verbosity & ELogVerbosity::Error) VerbosityStr = TEXT("ERROR");
-	else if (Verbosity & ELogVerbosity::Warning) VerbosityStr = TEXT("WARNING");
+	const DCHAR* VerbosityStr = DTEXT("LOG");
+	if (Verbosity & ELogVerbosity::Fatal) VerbosityStr = DTEXT("FATAL");
+	else if (Verbosity & ELogVerbosity::Error) VerbosityStr = DTEXT("ERROR");
+	else if (Verbosity & ELogVerbosity::Warning) VerbosityStr = DTEXT("WARNING");
 
 #if PLATFORM_WINDOWS
-	wprintf(TEXT("[%s] %s : %s \n"), Category.CategoryName, VerbosityStr, Message);
+	wprintf(DTEXT("[%s] %s : %s \n"), Category.CategoryName, VerbosityStr, Message);
 #else
-	printf(TEXT("[%s] %s : %s \n"), Category.CategoryName, VerbosityStr, Message);
+	printf(DTEXT("[%s] %s : %s \n"), Category.CategoryName, VerbosityStr, Message);
 #endif
 }

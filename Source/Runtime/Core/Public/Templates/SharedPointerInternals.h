@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreTypes.h"
-#include "HAL/FMemory.h"
+#include "Memory/FMemory.h"
 #include <atomic>
 
 enum class ESPMode

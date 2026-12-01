@@ -4,5 +4,5 @@
 class CORE_API FOutputDeviceConsole : public FOutputDevice
 {
 public:
-	virtual void Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category);
+	virtual void Serialize(const DCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category);
 };

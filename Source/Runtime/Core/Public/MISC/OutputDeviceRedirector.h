@@ -6,7 +6,7 @@ class CORE_API FOutputDeviceRedirector : public FOutputDevice
 {
 public:
 	void AddOutputDevice(FOutputDevice* InDevice);
-	virtual void Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category);
+	virtual void Serialize(const DCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category);
 
 private:
 	TArray<FOutputDevice*> BufferDevices;
