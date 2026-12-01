@@ -25,7 +25,7 @@ namespace
 			if (C >= 'A' && C <= 'Z')
 				C += 'a' - 'A';
 			if (!((C >= 'a' && C <= 'z') || (C >= '0' && C <= '9') ||
-				C == '_' || C == '- ' || C == ','))
+				C == '_' || C == '-' || C == '.'))
 				return false;
 
 			Key.push_back(C);

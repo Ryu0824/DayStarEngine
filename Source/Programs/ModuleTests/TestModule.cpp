@@ -14,11 +14,18 @@ public:
 	FTestModule()
 	{
 		if (Observer)
+			Observer(TEST_MODULE_ID, 1);
+	}
+
+	void StartupModule() override
+	{
+		if (Observer)
 			Observer(TEST_MODULE_ID, 2);
 #if TEST_MODULE_MODE == 3
 		throw std::runtime_error("Injected startup failure");
 #endif
 	}
+
 	void ShutdownModule() noexcept override
 	{
 		if (Observer)
@@ -32,7 +39,7 @@ public:
 	}
 };
 
-#if TEST_MODULE_MODE==0
+#if TEST_MODULE_MODE == 0
 IMPLEMENT_MODULE(FTestModule, TestModule)
 #else
 extern "C" DAYSTAR_MODULE_EXPORT uint32 GetModuleApiVersion() noexcept
@@ -53,8 +60,8 @@ extern "C" DAYSTAR_MODULE_EXPORT IModuleInterface* InitializeModule()
 	return new FTestModule();
 #endif
 }
-#if TEST_MODULE_MODE!=1
-extern "C" DAYSTAR_MODULE_EXPORT void DestryModule(IModuleInterface* Instance) noexcept
+#if TEST_MODULE_MODE != 1
+extern "C" DAYSTAR_MODULE_EXPORT void DestroyModule(IModuleInterface* Instance) noexcept
 {
 	delete Instance;
 }
