@@ -19,7 +19,7 @@ class TLambdaRenderCommand : public FRenderCommand
 	TLambda Lambda;
 public:
 	template<typename TCallable>
-	explicit TLambdaRenderCommand(TLambda&& InLambda) : Lambda(std::forward<TCallable>(InLambda)) {}
+	explicit TLambdaRenderCommand(TCallable&& InLambda) : Lambda(std::forward<TCallable>(InLambda)) {}
 	void DoTask(FRHICommandListImmediate& List) override
 	{
 		Lambda(List);
@@ -41,8 +41,6 @@ struct FEnqueueCommandHelper
 	}
 };
 
-extern RENDERCORE_API bool StartRenderingThread() noexcept;
-extern RENDERCORE_API bool StopRenderingThread() noexcept;
 extern RENDERCORE_API bool IsInRenderingThread();
 extern RENDERCORE_API bool HasRenderingThreadFailed() noexcept;
 

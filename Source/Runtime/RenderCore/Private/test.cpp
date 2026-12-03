@@ -80,8 +80,6 @@ struct FEnqueueCommandHelper
 	}
 };
 
-extern RENDERCORE_API bool StartRenderingThread() noexcept;
-extern RENDERCORE_API bool StopRenderingThread() noexcept;
 extern RENDERCORE_API bool IsInRenderingThread();
 extern RENDERCORE_API bool HasRenderingThreadFailed() noexcept;
 

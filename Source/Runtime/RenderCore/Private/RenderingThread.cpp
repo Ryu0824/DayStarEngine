@@ -77,7 +77,7 @@ bool StopRenderingThread() noexcept
 			return false;
 
 		if (!State.Worker.joinable())
-			return false;
+			return true;
 
 		State.Joining = true;
 		FRenderCommandQueue::Get().RequestStop();

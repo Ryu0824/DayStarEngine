@@ -51,7 +51,7 @@ namespace
 
 		bool Prepare(const DCHAR*) override { return Step(1); }
 		bool Initialize() override { return Step(2); }
-		bool StartRender() override { return Step(3); }
+		bool StartRenderer() override { return Step(3); }
 		void Tick() override
 		{
 			if (!Step(4))
@@ -100,7 +100,7 @@ namespace
 					Stage == 2 ? EEngineLoopError::InitializationFailed :
 					Stage == 3 ? EEngineLoopError::RendererStartFailed : EEngineLoopError::TickFailed;
 				REQUIRE(RunEngineLoop(Loop, DTEXT("")) == static_cast<int32>(Expected));
-				REQUIRE(Loop.GetLastError() == unexpected && Loop.GetState() == EEngineLoopState::Stopped);
+				REQUIRE(Loop.GetLastError() == Expected && Loop.GetState() == EEngineLoopState::Stopped);
 				const std::vector<int> ExpectedEvents = Stage == 1 ? std::vector<int>{1, 7} :
 					Stage == 2 ? std::vector<int>{1, 2, 6, 7} :
 					Stage == 2 ? std::vector<int>{1, 2, 3, 6, 7} : std::vector<int>{ 1,2,3,4,5,6,7 };
@@ -127,7 +127,7 @@ namespace
 			Worker.join();
 			REQUIRE(WrongThreadOK && IsEngineExitRequested());
 			REQUIRE(First.Exit());
-			REQUIRE(RunEnigneLoop(Second, DTEXT("")) == 0);
+			REQUIRE(RunEngineLoop(Second, DTEXT("")) == 0);
 		}
 		{
 			FFakeServices Services;
@@ -208,7 +208,7 @@ namespace
 			auto Gate = Release.get_future().share();
 
 			REQUIRE(Queue.EnqueueCommand(new FTrackedCommand(Destroyed, [&] {
-				Entered.set_vaule(); Gate.Wait(); ++Executed;
+				Entered.set_value(); Gate.wait(); ++Executed;
 				})));
 			Entered.get_future().wait();
 			const bool Accepted = Queue.EnqueueCommand(new FTrackedCommand(Destroyed, [&] {++Executed;}));
@@ -286,7 +286,7 @@ int main()
 	{
 		StopRenderingThread();
 		FModuleManager::Get().UnloadAllModules();
-		std::cerr < Error.what() << '\n';
+		std::cerr << Error.what() << '\n';
 		return 1;
 	}
 }
