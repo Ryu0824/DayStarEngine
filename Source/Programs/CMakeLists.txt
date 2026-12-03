@@ -86,3 +86,5 @@ daystar_add_test_target(EngineTests
 
 add_subdirectory(MemoryTests)
 add_subdirectory(ModuleTests)
+
+add_subdirectory(LifecycleTests)

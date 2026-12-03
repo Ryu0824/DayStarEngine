@@ -89,6 +89,14 @@
       "targets": [
         "ModuleLifecycleTests"
       ]
+    },
+    {
+      "name": "windows-debug-lifecycle",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "EngineLifecycleTests"
+      ]
     }
   ],
   "testPresets": [
@@ -128,6 +136,15 @@
       "filter": {
         "include": {
           "label": "^ModuleTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-lifecycle",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^LifecycleTests$"
         }
       }
     }

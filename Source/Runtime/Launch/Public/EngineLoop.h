@@ -42,9 +42,9 @@ public:
 class FEngineLoop final
 {
 public:
-	FEngineLoop() = default;
+	FEngineLoop();
 	explicit FEngineLoop(IEngineLoopServices& InServices);
-	~FEngineLoop() = default;
+	~FEngineLoop();
 	FEngineLoop(const FEngineLoop&) = delete;
 	FEngineLoop& operator=(const FEngineLoop&) = delete;
 

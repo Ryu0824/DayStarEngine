@@ -6,7 +6,7 @@ struct FGenericWindowDefinition
 {
 	float width = 1280.0f;
 	float Height = 720.0f;
-	const TCHAR* Title = TEXT("DayStar Engine");
+	const DCHAR* Title = DTEXT("DayStar Engine");
 	bool bHasOSWindowBorder = true;
 };
 

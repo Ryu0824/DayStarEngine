@@ -2,6 +2,7 @@
 #include "RenderCommandQueue.h"
 #include "RHICommandList.h"
 #include <utility>
+#include <type_traits>
 
 class FRenderCommand
 {

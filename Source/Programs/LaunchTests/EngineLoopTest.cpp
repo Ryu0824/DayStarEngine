@@ -7,20 +7,20 @@ TEST(LaunchTest, EngineLoopLifeCycle)
 {
 	FEngineLoop EngineLoop;
 
-	EXPECT_EQ(EngineLoop.PreInit(TEXT("-game -log")), 0) << "PreInit failed!";
+	EXPECT_EQ(EngineLoop.PreInit(DTEXT("-game -log")), 0) << "PreInit failed!";
 
 	EXPECT_EQ(EngineLoop.Init(), 0) << "Init Failed!";
 	EXPECT_TRUE(IsInRenderingThread() == false) << "Main thread confused with Render Thread!";
 
 	int32 TickCount = 0;
-	while (!GIsRequestingExit)
+	while (!IsEngineExitRequested())
 	{
 		EngineLoop.Tick();
 		TickCount++;
 
 		if (TickCount >= 3)
 		{
-			GIsRequestingExit = true;
+			RequestEngineExit();
 		}
 	}
 
@@ -28,5 +28,5 @@ TEST(LaunchTest, EngineLoopLifeCycle)
 
 	EngineLoop.Exit();
 
-	GIsRequestingExit = false;
+	ResetEngineExitRequest();
 }

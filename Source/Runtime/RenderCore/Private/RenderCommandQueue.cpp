@@ -66,6 +66,12 @@ void FRenderCommandQueue::RequestStop() noexcept
 	Condition.notify_all();
 }
 
+bool FRenderCommandQueue::HasFailed() const noexcept
+{
+	std::lock_guard<std::mutex> Lock(Mutex);
+	return Failed;
+}
+
 void FRenderCommandQueue::CancelPending() noexcept
 {
 	for (;;)

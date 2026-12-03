@@ -85,7 +85,7 @@ bool FEngineLoop::IsOwner() const noexcept
 
 int32 FEngineLoop::PreInit(const DCHAR* CmdLine)
 {
-	if (!IsOwner)
+	if (!IsOwner())
 		return static_cast<int32>(EEngineLoopError::WrongThread);
 
 	if (InOperation) return static_cast<int32>(EEngineLoopError::Busy);

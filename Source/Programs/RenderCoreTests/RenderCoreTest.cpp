@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <atomic>
+#include <thread>
 #include "Templates/RefCountPtr.h"
 #include "RenderingThread.h"
 #include "RHIResources.h"
@@ -34,7 +36,7 @@ TEST(RenderCoreTest, RefCountPtrLifecycle)
 
 TEST(RenderCoreTest, EnqueueRenderCommandExecution)
 {
-	//StartRenderingThread();
+	StartRenderingThread();
 
 	std::atomic<bool> bTaskExecuted{ false };
 	std::atomic<bool> bWasInRenderThread{ false };
@@ -49,7 +51,7 @@ TEST(RenderCoreTest, EnqueueRenderCommandExecution)
 			bTaskExecuted = true;
 		});
 
-	//StopRenderingThread();
+	StopRenderingThread();
 
 	EXPECT_TRUE(bTaskExecuted) << "Render command was never executed!";
 	EXPECT_TRUE(bWasInRenderThread) << "Task did not recognize it was in the Render Thread!";

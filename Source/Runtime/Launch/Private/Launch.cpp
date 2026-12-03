@@ -35,6 +35,7 @@ int32 GuardedMain(const DCHAR* CmdLine)
 
 		FEngineLoop Loop;
 		const int32 Result = RunEngineLoop(Loop, CmdLine);
+
 		ModuleScope.Enabled =
 			Result != static_cast<int32>(EEngineLoopError::AnotherEngineActive) &&
 			Result != static_cast<int32>(EEngineLoopError::WrongThread) &&

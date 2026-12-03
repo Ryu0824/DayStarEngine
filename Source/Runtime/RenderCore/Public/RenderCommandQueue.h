@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <memory>
 
+// 전방 선언
 class FRenderCommand;
 RENDERCORE_API bool StartRenderingThread() noexcept;
 RENDERCORE_API bool StopRenderingThread() noexcept;
