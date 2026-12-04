@@ -103,7 +103,7 @@ namespace
 				REQUIRE(Loop.GetLastError() == Expected && Loop.GetState() == EEngineLoopState::Stopped);
 				const std::vector<int> ExpectedEvents = Stage == 1 ? std::vector<int>{1, 7} :
 					Stage == 2 ? std::vector<int>{1, 2, 6, 7} :
-					Stage == 2 ? std::vector<int>{1, 2, 3, 6, 7} : std::vector<int>{ 1,2,3,4,5,6,7 };
+					Stage == 3 ? std::vector<int>{1, 2, 3, 6, 7} : std::vector<int>{ 1,2,3,4,5,6,7 };
 
 				REQUIRE(Services.Events == ExpectedEvents);
 				REQUIRE(Loop.Exit() && Services.Events == ExpectedEvents);
