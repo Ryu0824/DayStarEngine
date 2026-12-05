@@ -34,6 +34,7 @@ int32 GuardedMain(const DCHAR* CmdLine)
 		} ModuleScope{ Modules };
 
 		FEngineLoop Loop;
+
 		const int32 Result = RunEngineLoop(Loop, CmdLine);
 
 		ModuleScope.Enabled =
