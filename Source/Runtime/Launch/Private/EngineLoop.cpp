@@ -2,6 +2,7 @@
 #include "Modules/ModuleManager.h"
 #include "CoreGlobals.h"
 #include "RenderingThread.h"
+#include "RenderFrameLimiter.h"
 #include "Logging/LogMacros.h"
 #include <atomic>
 #include <exception>
