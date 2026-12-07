@@ -54,6 +54,8 @@ bool FRenderFrameLimiter::EndFrame() noexcept
 	if (!IsOwner() || !FrameOpen || Failed)
 		return false;
 
+	FrameOpen = false;
+
 	if (!Frames.back()->BeginFence())
 	{
 		Failed = true;

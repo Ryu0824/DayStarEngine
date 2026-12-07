@@ -34,6 +34,17 @@
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "ON"
       }
+    },
+    {
+      "name": "windows-vs2026-rendersync-benchmark",
+      "inherits": "windows-vs2026",
+      "displayName": "Windows x64 - Render sync benchmark",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-rendersync-benchmark",
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -105,6 +116,14 @@
       "targets": [
         "RenderSyncTests"
       ]
+    },
+    {
+      "name": "windows-release-rendersync-benchmark",
+      "configurePreset": "windows-vs2026-rendersync-benchmark",
+      "configuration": "Release",
+      "targets": [
+        "RenderSyncBenchmarks"
+      ]
     }
   ],
   "testPresets": [
@@ -153,6 +172,15 @@
       "filter": {
         "include": {
           "label": "^LifecycleTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-rendersync",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^RenderSyncTests$"
         }
       }
     }

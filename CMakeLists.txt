@@ -26,3 +26,9 @@ option(DAYSTAR_BUILD_MEMORY_BENCHMARKS "Build the opt-in memory benchmark" ON)
 if(DAYSTAR_BUILD_MEMORY_BENCHMARKS)
 	add_subdirectory(Source/Programs/MemoryBenchmarks)
 endif()
+
+option(DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS "Build CPU render synchronization benchmark" OFF)
+if(DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Source/Programs/RenderSyncBenchmarks"
+                     "${CMAKE_BINARY_DIR}/RenderSyncBenchmarks")
+endif()
