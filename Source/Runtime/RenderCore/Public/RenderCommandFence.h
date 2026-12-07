@@ -4,7 +4,7 @@
 
 struct FRenderFenceState;
 enum class ERenderFenceStatus : uint8 { NotSubmitted, Pending, Completed, Cancelled };
-enum class ERendeerFenceWaitResult : uint8 {Completed, Cancelled, NotSubmitted, WrongThread};
+enum class ERenderFenceWaitResult : uint8 {Completed, Cancelled, NotSubmitted, WrongThread};
 
 class RENDERCORE_API FRenderCommandFence final
 {
@@ -16,7 +16,7 @@ public:
 	FRenderCommandFence& operator=(const FRenderCommandFence&) = delete;
 	bool BeginFence() noexcept;
 	ERenderFenceStatus GetStatus() const noexcept;
-	ERendeerFenceWaitResult Wait() const noexcept;
+	ERenderFenceWaitResult Wait() const noexcept;
 
 private:
 	std::shared_ptr<FRenderFenceState> State;

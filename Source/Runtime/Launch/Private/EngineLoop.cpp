@@ -35,9 +35,23 @@ namespace
 			return true;
 		}
 		bool Initialize() override { return true; }
-		bool StartRenderer() override { return StartRenderingThread(); }
+		bool StartRenderer() override
+		{
+			Limiter = std::make_unique<FRenderFrameLimiter>(2);
+			if (!StartRenderingThread())
+			{
+				Limiter.reset();
+				return false;
+			}
+
+			return true;
+		}
+
 		void Tick() override
 		{
+			if (!Limiter || !Limiter->BeginFrame())
+				throw std::runtime_error("Frame admission failed");
+
 			struct FEngineTickState
 			{
 				static const DCHAR* Name()
@@ -48,14 +62,24 @@ namespace
 
 			const bool Accepted = FEnqueueCommandHelper<FEngineTickState>()(
 				[](FRHICommandListImmediate&) {});
-			
-			if (!Accepted)
+
+			if (!Accepted || !Limiter->EndFrame())
 				throw std::runtime_error("Render command submission rejected");
 		}
-		bool StopRenderer() noexcept override { return StopRenderingThread(); }
+
+		bool StopRenderer() noexcept override
+		{
+			if (!StopRenderingThread())
+				return false;
+			Limiter.reset();
+			return true;
+		}
 		bool RendererFailed() const noexcept override { return HasRenderingThreadFailed(); }
 		void ShutdownInitialized() noexcept override {};
 		void ReleasePrepared() noexcept override {};
+
+	private:
+		std::unique_ptr<FRenderFrameLimiter> Limiter;
 	};
 
 	IEngineLoopServices& DefaultServices()
@@ -67,11 +91,13 @@ namespace
 
 FEngineLoop::FEngineLoop()
 	:FEngineLoop(DefaultServices())
-{ }
+{
+}
 
 FEngineLoop::FEngineLoop(IEngineLoopServices& InServices)
 	:Services(InServices), Owner(std::this_thread::get_id())
-{ }
+{
+}
 
 FEngineLoop::~FEngineLoop()
 {
@@ -199,7 +225,7 @@ int32 FEngineLoop::Fail(EEngineLoopError Error) noexcept
 	{
 		DS_LOG(EngineLog, ELogVerbosity::Error, DTEXT("Engine lifecycle failed: %d"), static_cast<int>(Error));
 	}
-	catch(...){}
+	catch (...) {}
 	return static_cast<int32>(Error);
 }
 

@@ -1,6 +1,8 @@
 set(RENDERCORE_SOURCES
 	Private/RenderCommandQueue.cpp
 	Private/RenderingThread.cpp
+	Private/RenderFrameLimiter.cpp
+	Private/RenderCommandFence.cpp
 )
 
 add_library(RenderCore SHARED ${RENDERCORE_SOURCES})

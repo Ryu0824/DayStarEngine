@@ -97,6 +97,14 @@
       "targets": [
         "EngineLifecycleTests"
       ]
+    },
+    {
+      "name": "windows-debug-rendersync",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "RenderSyncTests"
+      ]
     }
   ],
   "testPresets": [

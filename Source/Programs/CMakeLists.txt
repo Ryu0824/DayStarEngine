@@ -88,3 +88,6 @@ add_subdirectory(MemoryTests)
 add_subdirectory(ModuleTests)
 
 add_subdirectory(LifecycleTests)
+
+add_subdirectory(RenderSyncTests)
+add_subdirectory(RenderSyncBenchmarks)
