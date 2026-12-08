@@ -16,36 +16,61 @@ bool FRenderFrameLimiter::IsOwner() const noexcept
 	return !IsInRenderingThread() && Owner == std::this_thread::get_id();
 }
 
-bool FRenderFrameLimiter::BeginFrame() noexcept
+EFrameAdmission FRenderFrameLimiter::TryBeginFrame() noexcept
 {
-	if (!IsOwner() || FrameOpen || Failed)
-		return false;
+	if (!IsOwner() || FrameOpen)
+		return EFrameAdmission::InvalidCall;
+
+	if (Failed)
+		return EFrameAdmission::Failed;
 
 	while (!Frames.empty())
 	{
 		const auto Status = Frames.front()->GetStatus();
-		if (Status == ERenderFenceStatus::Pending && Frames.size() < MaxFrames)
+		if (Status == ERenderFenceStatus::Pending)
 			break;
+
+		if (Status != ERenderFenceStatus::Completed)
+		{
+			Failed = true;
+			return EFrameAdmission::Failed;
+		}
+
+		Frames.pop_front();
+	}
+
+	if (Frames.size() >= MaxFrames)
+		return EFrameAdmission::WouldBlock;
+
+	try
+	{
+		Frames.push_back(std::make_unique<FRenderCommandFence>());
+		FrameOpen = true;
+		return EFrameAdmission::Ready;
+	}
+	catch (...)
+	{
+		Failed = true;
+		return EFrameAdmission::Failed;
+	}
+}
+
+bool FRenderFrameLimiter::BeginFrame() noexcept
+{
+	for (;;)
+	{
+		const auto Result = TryBeginFrame();
+		if (Result == EFrameAdmission::Ready)
+			return true;
+
+		if (Result != EFrameAdmission::WouldBlock)
+			return false;
 
 		if (Frames.front()->Wait() != ERenderFenceWaitResult::Completed)
 		{
 			Failed = true;
 			return false;
 		}
-
-		Frames.pop_front();
-	}
-
-	try
-	{
-		Frames.push_back(std::make_unique<FRenderCommandFence>());
-		FrameOpen = true;
-		return true;
-	}
-	catch (...)
-	{
-		Failed = true;
-		return false;
 	}
 }
 

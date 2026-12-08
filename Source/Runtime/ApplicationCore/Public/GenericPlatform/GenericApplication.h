@@ -10,6 +10,8 @@ public:
 	virtual ~FGenericApplication() = default;
 
 	virtual void PumpMessages(const float TimeDelta) = 0;
+	virtual void WaitForEvents(uint32 TimeoutMs);
+	virtual bool HasFailed() const noexcept { return false; }
 
 	virtual TSharedPtr<FGenericWindow> MakeWindow(const FGenericWindowDefinition& Definition) = 0;
 

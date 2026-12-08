@@ -12,5 +12,6 @@ public:
 	virtual bool OnMouseDown(int32 MouseX, int32 MouseY, int32 ButtonId) { return false; }
 	virtual bool OnMouseUp(int32 MouseX, int32 MouseY, int32 ButtonId) { return false; }
 
-	virtual void OnWindowClose(){}
+	virtual void OnWindowClose() {}
+	virtual void OnWindowResized(uint32, uint32, bool) {}
 };

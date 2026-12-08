@@ -4,7 +4,17 @@ set(APPLICATIONCORE_SOURECE
 	Private/GenericPlatform/GenericWindow.cpp
 )
 
+if(WIN32)
+	list(APPEND APPLICATIONCORE_SOURCE Private/Windows/WindowsApplication.cpp)
+else()
+	list(APPEND APPLICATIONCORE_SOURCE Private/GenericPlatform/PlatformApplication.cpp)
+endif()
+
 add_library(ApplicationCore SHARED ${APPLICATIONCORE_SOURECE})
+
+if(WIN32)
+	target_link_libraries(ApplicationCore PRIVATE user32 gdi32)
+endif()
 
 target_include_directories(ApplicationCore
 	PUBLIC

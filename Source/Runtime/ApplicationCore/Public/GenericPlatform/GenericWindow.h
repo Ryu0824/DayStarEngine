@@ -17,6 +17,7 @@ public:
 
 	virtual void Show() = 0;
 	virtual void Hide() = 0;
+	virtual void Destroy() {}
 
 	virtual void* GetOSWindowHandle() const = 0;
 };

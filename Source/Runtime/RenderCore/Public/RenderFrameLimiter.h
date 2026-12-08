@@ -3,6 +3,14 @@
 #include <deque>
 #include <thread>
 
+enum class EFrameAdmission : uint8
+{
+	Ready,
+	WouldBlock,
+	Failed,
+	InvalidCall
+};
+
 class RENDERCORE_API FRenderFrameLimiter final
 {
 public:
@@ -11,6 +19,7 @@ public:
 	FRenderFrameLimiter(const FRenderFrameLimiter&) = delete;
 	FRenderFrameLimiter& operator=(const FRenderFrameLimiter&) = delete;
 	bool BeginFrame() noexcept;
+	EFrameAdmission TryBeginFrame() noexcept;
 	bool EndFrame() noexcept;
 	bool Drain() noexcept;
 
@@ -21,4 +30,4 @@ private:
 	std::deque<std::unique_ptr<FRenderCommandFence>>Frames;
 	bool FrameOpen = false;
 	bool Failed = false;
-};
+}

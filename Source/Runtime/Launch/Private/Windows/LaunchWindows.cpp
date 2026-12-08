@@ -1,15 +1,18 @@
+#include "Launch.h"
+#include "EngineLoop.h"
+#include "WindowedEngineServices.h"
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include "CoreTypes.h"
 
-extern int32 GuardedMain(const TCHAR* CmdLine);
-
-int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPSTR lpCmdLine, _In_ int nShowCmd)
+int WINAPI WinMain(HINSTANCE,HINSTANCE,PWSTR CmdLine,int)
 {
-	int32 ErrorLevel = 0;
-
-	const DCHAR* CmdLine = DTEXT("");
-
-	ErrorLevel = GuardedMain(CmdLine);
-
-	return ErrorLevel;
+	try
+	{
+		FWindowedEngineServices Services;
+		return GuardedMainWithServices(CmdLine, Services);
+	}
+	catch (...)
+	{
+		return static_cast<int32>(EEngineLoopError::PreparationFailed);
+	}
 }

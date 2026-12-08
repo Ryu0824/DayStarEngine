@@ -1,11 +1,14 @@
 #include "EngineLoop.h"
+#include "Launch.h"
+#include <memory>
 #include "Modules/ModuleManager.h"
 #include <atomic>
 #include <exception>
 
-int32 GuardedMain(const DCHAR* CmdLine)
+static int32 RunGuarded(const DCHAR* CmdLine, IEngineLoopServices* Services)
 {
 	static std::atomic_flag Running = ATOMIC_FLAG_INIT;
+
 	if (Running.test_and_set())
 		return static_cast<int32>(EEngineLoopError::AnotherEngineActive);
 
@@ -17,7 +20,7 @@ int32 GuardedMain(const DCHAR* CmdLine)
 		{
 			Flag.clear();
 		}
-	} Entry{ Running };
+	}Entry{ Running };
 
 	try
 	{
@@ -31,11 +34,11 @@ int32 GuardedMain(const DCHAR* CmdLine)
 				if (Enabled && !Modules.UnloadAllModules())
 					std::terminate();
 			}
-		} ModuleScope{ Modules };
+		}ModuleScope{ Modules };
+		
+		auto Loop = Services ? std::make_unique<FEngineLoop>(*Services) : std::make_unique<FEngineLoop>();
 
-		FEngineLoop Loop;
-
-		const int32 Result = RunEngineLoop(Loop, CmdLine);
+		const int32 Result = RunEngineLoop(*Loop, CmdLine);
 
 		ModuleScope.Enabled =
 			Result != static_cast<int32>(EEngineLoopError::AnotherEngineActive) &&
@@ -44,9 +47,20 @@ int32 GuardedMain(const DCHAR* CmdLine)
 			Result != static_cast<int32>(EEngineLoopError::InvalidState);
 
 		return Result;
+
 	}
 	catch (...)
 	{
 		return static_cast<int32>(EEngineLoopError::PreparationFailed);
 	}
+}
+
+int32 GuardedMain(const DCHAR* CmdLine)
+{
+	return RunGuarded(CmdLine, nullptr);
+}
+
+int32 GuardedMainWithServices(const DCHAR* CmdLine, IEngineLoopServices& Services)
+{
+	return RunGuarded(CmdLine, &Services);
 }
