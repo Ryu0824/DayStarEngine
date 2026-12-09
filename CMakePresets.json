@@ -45,6 +45,18 @@
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "ON"
       }
+    },
+    {
+      "name": "windows-vs2026-app",
+      "inherits": "windows-vs2026",
+      "displayName": "Windows x64 - DayStar desktop",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-app",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "OFF",
+        "CMAKE_BUILD_APP": "ON" 
+      }
     }
   ],
   "buildPresets": [
@@ -124,6 +136,24 @@
       "targets": [
         "RenderSyncBenchmarks"
       ]
+    },
+    {
+      "name": "windows-debug-app",
+      "configurePreset": "windows-vs2026-app",
+      "configuration": "Debug",
+      "targets": [
+        "DayStar"
+      ]
+    },
+    {
+      "name": "windows-debug-window",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests"
+      ]
     }
   ],
   "testPresets": [
@@ -181,6 +211,15 @@
       "filter": {
         "include": {
           "label": "^RenderSyncTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-window",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(WindowLifecycletests|LifecycleTests|RenderSyncTests)$"
         }
       }
     }

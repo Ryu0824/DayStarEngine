@@ -30,4 +30,4 @@ private:
 	std::deque<std::unique_ptr<FRenderCommandFence>>Frames;
 	bool FrameOpen = false;
 	bool Failed = false;
-}
+};
