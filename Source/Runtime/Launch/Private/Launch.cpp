@@ -47,7 +47,6 @@ static int32 RunGuarded(const DCHAR* CmdLine, IEngineLoopServices* Services)
 			Result != static_cast<int32>(EEngineLoopError::InvalidState);
 
 		return Result;
-
 	}
 	catch (...)
 	{
