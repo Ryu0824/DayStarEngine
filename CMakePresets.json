@@ -52,7 +52,7 @@
       "displayName": "Windows x64 - DayStar desktop",
       "binaryDir": "${sourceDir}/out/build/windows-vs2026-app",
       "cacheVariables": {
-        "BUILD_TESTING": "ON",
+        "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "OFF",
         "CMAKE_BUILD_APP": "ON" 

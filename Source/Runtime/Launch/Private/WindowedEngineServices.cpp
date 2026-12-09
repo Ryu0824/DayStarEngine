@@ -197,6 +197,7 @@ void FWindowedEngineServices::ShutdownInitialized() noexcept
 	{
 		if (State->Application)
 			State->Application->SetMessageHandler({});
+
 		if (State->Window)
 			State->Window->Destroy();
 
