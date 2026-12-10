@@ -34,6 +34,29 @@
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "ON"
       }
+    },
+    {
+      "name": "windows-vs2026-rendersync-benchmark",
+      "inherits": "windows-vs2026",
+      "displayName": "Windows x64 - Render sync benchmark",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-rendersync-benchmark",
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "ON"
+      }
+    },
+    {
+      "name": "windows-vs2026-app",
+      "inherits": "windows-vs2026",
+      "displayName": "Windows x64 - DayStar desktop",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-app",
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "OFF",
+        "CMAKE_BUILD_APP": "ON" 
+      }
     }
   ],
   "buildPresets": [
@@ -66,7 +89,11 @@
         "MemoryWindowsTests",
         "MemorySystemInjectedTests",
         "MemoryBinnedHostTests",
-        "MemoryPlatformHostTests"
+        "MemoryPlatformHostTests",
+        "MemoryBinnedCacheTests",
+        "MemoryLinearArenaTests",
+        "MemoryBinnedCacheHostTests",
+        "MemoryLinearArenaHostTests"
       ]
     },
     {
@@ -74,7 +101,77 @@
       "configurePreset": "windows-vs2026-benchmark",
       "configuration": "Release",
       "targets": [
-        "MemoryBenchmarks"
+        "MemoryBenchmarks",
+        "LinearArenaBenchMarks"
+      ]
+    },
+    {
+      "name": "windows-debug-modules",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "ModuleLifecycleTests"
+      ]
+    },
+    {
+      "name": "windows-debug-lifecycle",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "EngineLifecycleTests"
+      ]
+    },
+    {
+      "name": "windows-debug-rendersync",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "RenderSyncTests"
+      ]
+    },
+    {
+      "name": "windows-release-rendersync-benchmark",
+      "configurePreset": "windows-vs2026-rendersync-benchmark",
+      "configuration": "Release",
+      "targets": [
+        "RenderSyncBenchmarks"
+      ]
+    },
+    {
+      "name": "windows-debug-app",
+      "configurePreset": "windows-vs2026-app",
+      "configuration": "Debug",
+      "targets": [
+        "DayStar"
+      ]
+    },
+    {
+      "name": "windows-debug-window",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests"
+      ]
+    },
+    {
+      "name": "windows-debug-presentation",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests"
+      ]
+    },
+    {
+      "name": "windows-release-app",
+      "configurePreset": "windows-vs2026-app",
+      "configuration": "Release",
+      "targets": [
+        "DayStar"
       ]
     }
   ],
@@ -106,6 +203,51 @@
       "filter": {
         "include": {
           "label": "^MemoryTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-modules",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^ModuleTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-lifecycle",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^LifecycleTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-rendersync",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^RenderSyncTests$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-window",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(WindowLifecycletests|LifecycleTests|RenderSyncTests)$"
+        }
+      }
+    },
+    {
+      "name": "widnows-debug-presentation",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests)$"
         }
       }
     }

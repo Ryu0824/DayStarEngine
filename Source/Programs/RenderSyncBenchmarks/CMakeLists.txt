@@ -1,0 +1,2 @@
+add_executable(RenderSyncBenchmarks RenderSyncBenchmarks.cpp)
+target_link_libraries(RenderSyncBenchmarks PRIVATE RenderCore)

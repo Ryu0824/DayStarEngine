@@ -1,0 +1,4 @@
+add_executable(WindowLifecycleTests WindowLifecycleTests.cpp)
+target_link_libraries(WindowLifecycleTests PRIVATE Launch)
+add_test(NAME Engine.WindowLifecycle COMMAND WindowLifecycleTests)
+set_tests_properties(Engine.WindowLifecycle PROPERTIES LABELS "WindowLifecycleTests" TIMEOUT 30)

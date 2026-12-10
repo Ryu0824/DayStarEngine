@@ -1,4 +1,6 @@
 #pragma once
 #include "CoreAPI.h"
 
-extern CORE_API bool GIsRequestingExit;
+CORE_API void RequestEngineExit() noexcept;
+CORE_API bool IsEngineExitRequested() noexcept;
+CORE_API void ResetEngineExitRequest() noexcept;

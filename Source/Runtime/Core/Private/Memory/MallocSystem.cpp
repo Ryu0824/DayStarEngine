@@ -66,13 +66,18 @@ void* FMallocSystem::TryMalloc(SIZE_T Size, uint32 Alignment) noexcept
 
 void* FMallocSystem::TryRealloc(void* Original, SIZE_T Size, uint32 Alignment) noexcept
 {
-	const auto Align = NormalizeAlignment(Alignment);
 	if (Size == 0) { Free(Original); return nullptr; }
 	if (!Original) return TryMalloc(Size, Alignment);
+
+	const auto Align = NormalizeAlignment(Alignment);
+
 	SIZE_T Total = 0;
 	if (!ComputeTotal(Size, Align, Total))return nullptr;
 
 	const FHeader Old = *HeaderOf(Original);
+
+	if (Size == Old.RequestedSize) return Original;
+
 	const auto CopySize = Old.RequestedSize < Size ? Old.RequestedSize : Size;
 	if (Align != Old.Alignment)
 	{
@@ -82,9 +87,9 @@ void* FMallocSystem::TryRealloc(void* Original, SIZE_T Size, uint32 Alignment) n
 		Free(Original);
 		return Data;
 	}
-	if (Size == Old.RequestedSize) return Original;
-
-	const auto OldOffset = static_cast<SIZE_T>(static_cast<unsigned char*>(Original) - static_cast<unsigned char*>(Old.Base));
+	
+	// Realloc으로 데이터 주소 정렬이 되어 있지 않아 새로 정렬된 위치에 데이터 복사
+	const SIZE_T OldOffset = static_cast<SIZE_T>(static_cast<unsigned char*>(Original) - static_cast<unsigned char*>(Old.Base));
 	void* NewBase = SystemRealloc(Old.Base, Total);
 	if (!NewBase) return nullptr;
 

@@ -1,4 +1,4 @@
-#include "HAL/MallocBinned.h"
+#include "Memory/MallocBinned.h"
 #include "HAL/PlatformMemory.h"
 #include <cstring>
 #include <limits>
@@ -40,8 +40,8 @@ namespace
 		SIZE_T Aligned = 0;
 
 		if (!Add(Total, Alignment - 1, Aligned))return false;
-
 		Aligned &= ~(Alignment - 1);
+
 		constexpr auto Maximum = (std::numeric_limits<SIZE_T>::max)();
 		if (Count > (Maximum - Aligned) / ItemSize)return false;
 		Offset = Aligned;
@@ -79,6 +79,9 @@ struct FMallocBinned::FSpan
 	SIZE_T EntryCount = 0;
 	FSpan* AvailablePrev = nullptr;
 	FSpan* AvailableNext = nullptr;
+	bool IsCached = false;
+	FSpan* CachePrev = nullptr;
+	FSpan* CacheNext = nullptr;
 	FSpan* AllPrev = nullptr;
 	FSpan* AllNext = nullptr;
 	FSpan(FPageRegion&& InData, FPageRegion&& InMeta, SIZE_T InClass) noexcept
@@ -86,8 +89,10 @@ struct FMallocBinned::FSpan
 	}
 };
 
-FMallocBinned::FMallocBinned() noexcept
-	:PageSize(FPlatformMemory::GetMemoryConstants().PageSize)
+FMallocBinned::FMallocBinned() noexcept : FMallocBinned(FBinnedCacheConfig{}) {}
+
+FMallocBinned::FMallocBinned(FBinnedCacheConfig InConfig) noexcept
+	:PageSize(FPlatformMemory::GetMemoryConstants().PageSize), CacheConfig(InConfig)
 {
 	static_assert(sizeof(SIZE_T) == 8);
 	static_assert(sizeof(Sizes) / sizeof(Sizes[0]) == ClassCount);
@@ -96,8 +101,10 @@ FMallocBinned::FMallocBinned() noexcept
 
 FMallocBinned::~FMallocBinned() noexcept
 {
-	if (AllSpans != nullptr || Stats.ActiveAllocations != 0)
+	if (Stats.ActiveAllocations != 0)
 		FPlatformMemory::EmergencyTerminate({ EPlatformMemoryError::InvalidState,0 });
+	Trim();
+	if (AllSpans) InvalidUse();
 }
 
 void FMallocBinned::AddAvailable(FSpan* Span) noexcept
@@ -148,17 +155,21 @@ FMallocBinned::FSpan* FMallocBinned::CreateSpan(SIZE_T ClassIndex, SIZE_T Size, 
 	const bool Small = ClassIndex != LargeClass;
 	SIZE_T DataRequest = SlabTarget;
 	if (!Small && !Add(Size, Alignment - 1, DataRequest))return nullptr;
+
 	FPageRegion Data;
 	++Stats.PageAllocationCalls;
 	if (!FPlatformMemory::TryAllocatePages(DataRequest, Data).Succeeded()) return nullptr;
 
 	const auto Count = Small ? Data.GetSize() / Sizes[ClassIndex] : 0;
+
 	if (Small && (Count == 0 || Count >= NoBlock)) return nullptr;
+
 	const auto EntryCount = Small ? Data.GetSize() / PageSize : 1;
 	SIZE_T Total = sizeof(FSpan), RecordOffset = 0, EntryOffset = 0;
 	if (!AppendArray(Count, sizeof(FBlockRecord), alignof(FBlockRecord), Total, RecordOffset) ||
 		!AppendArray(EntryCount, sizeof(FPageEntry), alignof(FPageEntry), Total, EntryOffset))
 		return nullptr;
+
 	FPageRegion Metadata;
 	++Stats.PageAllocationCalls;
 	if (!FPlatformMemory::TryAllocatePages(Total, Metadata).Succeeded()) return nullptr;
@@ -166,6 +177,7 @@ FMallocBinned::FSpan* FMallocBinned::CreateSpan(SIZE_T ClassIndex, SIZE_T Size, 
 	SIZE_T NewDataBytes = 0, NewMetadataBytes = 0;
 	if (!Add(Stats.DataRegionBytes, Data.GetSize(), NewDataBytes) ||
 		!Add(Stats.MetadataRegionBytes, Metadata.GetSize(), NewMetadataBytes))return nullptr;
+
 	auto* Storage = static_cast<unsigned char*>(Metadata.GetBase());
 	auto* Span = ::new(static_cast<void*>(Storage)) FSpan(std::move(Data), std::move(Metadata), ClassIndex);
 	Span->UserBase = static_cast<unsigned char*>(Span->Data.GetBase());
@@ -205,7 +217,12 @@ FMallocBinned::FSpan* FMallocBinned::CreateSpan(SIZE_T ClassIndex, SIZE_T Size, 
 void FMallocBinned::DestroySpan(FSpan* Span) noexcept
 {
 	if (Span->Used != 0)InvalidUse();
-	if (Span->ClassIndex != LargeClass) { RemoveAvailable(Span); --Stats.SlabCount; }
+	if (Span->ClassIndex != LargeClass)
+	{
+		if (Span->IsCached) RemoveCached(Span);
+		else RemoveAvailable(Span);
+		--Stats.SlabCount;
+	}
 	else --Stats.LargeRegionCount;
 	UnregisterPages(Span);
 	if (Span->AllPrev) Span->AllPrev->AllNext = Span->AllNext;
@@ -247,8 +264,10 @@ void* FMallocBinned::TryMalloc(SIZE_T Size, uint32 Alignment) noexcept
 	const auto Align = Normalize(Alignment);
 	if (Size == 0)return nullptr;
 	SIZE_T NewRequested = 0;
+
 	if (!Add(Stats.RequestedBytes, Size, NewRequested) ||
 		Stats.ActiveAllocations == (std::numeric_limits<SIZE_T>::max)()) return nullptr;
+
 	SIZE_T ClassIndex = LargeClass;
 	if (Size <= SmallLimit && Align <= 16)
 	{
@@ -256,14 +275,24 @@ void* FMallocBinned::TryMalloc(SIZE_T Size, uint32 Alignment) noexcept
 		while (Sizes[ClassIndex] < Size)++ClassIndex;
 	}
 	FSpan* Span = ClassIndex == LargeClass ? nullptr : Available[ClassIndex];
+	if (!Span && ClassIndex != LargeClass) Span = Cached[ClassIndex];
 	if (!Span) Span = CreateSpan(ClassIndex, Size, Align);
 	if (!Span) return nullptr;
+
 	SIZE_T NewCapacity = 0;
 	if (!Add(Stats.BlockCapacityBytes, Span->Capacity, NewCapacity))
 	{
-		if (Span->Used == 0)DestroySpan(Span);
+		if (Span->Used == 0 && !Span->IsCached) DestroySpan(Span);
 		return nullptr;
 	}
+
+	if (Span->IsCached)
+	{
+		RemoveCached(Span);
+		AddAvailable(Span);
+		if (Stats.CacheHits != (std::numeric_limits<SIZE_T>::max)())++Stats.CacheHits;
+	}
+
 	unsigned char* Result = Span->UserBase;
 	if (ClassIndex != LargeClass)
 	{
@@ -303,7 +332,8 @@ void FMallocBinned::Free(void* Original) noexcept
 	--Span->Used;
 	--Stats.ActiveAllocations;
 	Stats.BlockCapacityBytes -= Span->Capacity;
-	if (Span->Used == 0)DestroySpan(Span);
+	if (Span->Used == 0 && !TryCacheSpan(Span))
+		DestroySpan(Span);
 }
 
 bool FMallocBinned::GetAllocationSize(const void* Original, SIZE_T& Out) const noexcept
@@ -340,4 +370,47 @@ void* FMallocBinned::TryRealloc(void* Original, SIZE_T Size, uint32 Alignment) n
 	std::memcpy(Result, Original, OldSize < Size ? OldSize : Size);
 	Free(Original);
 	return Result;
+}
+
+bool FMallocBinned::TryCacheSpan(FSpan* Span) noexcept
+{
+	if (Span->ClassIndex == LargeClass) return false;
+	if (Span->Used || Span->IsCached) InvalidUse();
+	if (CachedCounts[Span->ClassIndex] >= CacheConfig.MaxCachedSlabsPerClass) return false;
+	SIZE_T Held = 0, Bytes = 0;
+	if (!Add(Stats.CachedDataBytes, Stats.CachedMetadataBytes, Held) ||
+		!Add(Span->Data.GetSize(), Span->Metadata.GetSize(), Bytes) ||
+		Held > CacheConfig.MaxCachedBytes || Bytes > CacheConfig.MaxCachedBytes - Held) return false;
+	RemoveAvailable(Span);
+	auto*& Head = Cached[Span->ClassIndex];
+	Span->CacheNext = Head;
+	Span->CachePrev = nullptr;
+	if (Head)Head->CachePrev = Span;
+	Head = Span;
+	Span->IsCached = true;
+	++CachedCounts[Span->ClassIndex];
+	++Stats.CachedSlabCount;
+	Stats.CachedDataBytes += Span->Data.GetSize();
+	Stats.CachedMetadataBytes += Span->Metadata.GetSize();
+	return true;
+}
+
+void FMallocBinned::RemoveCached(FSpan* Span) noexcept
+{
+	if (!Span->IsCached || Span->Used || Span->ClassIndex == LargeClass) InvalidUse();
+	if (Span->CachePrev) Span->CachePrev->CacheNext = Span->CacheNext;
+	else Cached[Span->ClassIndex] = Span->CacheNext;
+	if (Span->CacheNext) Span->CacheNext->CachePrev = Span->CachePrev;
+	Span->CachePrev = Span->CacheNext = nullptr;
+	Span->IsCached = false;
+	--CachedCounts[Span->ClassIndex];
+	--Stats.CachedSlabCount;
+	Stats.CachedDataBytes -= Span->Data.GetSize();
+	Stats.CachedMetadataBytes -= Span->Metadata.GetSize();
+}
+
+void FMallocBinned::Trim() noexcept
+{
+	for (SIZE_T ClassIndex = 0; ClassIndex < ClassCount;++ClassIndex)
+		while (Cached[ClassIndex])DestroySpan(Cached[ClassIndex]);
 }

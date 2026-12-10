@@ -1,6 +1,6 @@
-#include "HAL/FMemory.h"
-#include "HAL/FMalloc.h"
-#include "HAL/MallocBinned.h"
+#include "Memory/FMemory.h"
+#include "Memory/FMalloc.h"
+#include "Memory/MallocBinned.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -38,6 +38,7 @@ namespace
 		std::size_t Slots = 256;
 		std::size_t Cycles = 4;
 		std::size_t Repeats = 12;
+		bool BinnedCache = true;
 		std::uint32_t Seed = 12345;
 		std::string Output = "memory-benchmark";
 		std::string Machine;
@@ -231,8 +232,9 @@ namespace
 	void CheckEmpty(const FBinnedMemoryStats& Stats)
 	{
 		if (Stats.ActiveAllocations || Stats.RequestedBytes || Stats.BlockCapacityBytes ||
-			Stats.DataRegionBytes || Stats.MetadataRegionBytes || Stats.SlabCount || Stats.LargeRegionCount)
-			throw std::runtime_error("Binned retained live blocks or regions after trace cleanup");
+			Stats.LargeRegionCount || Stats.SlabCount != Stats.CachedSlabCount ||
+			Stats.DataRegionBytes != Stats.CachedDataBytes || Stats.MetadataRegionBytes != Stats.CachedMetadataBytes)
+			throw std::runtime_error("Binned retained live blocks or inconsistent cached regions");
 	}
 
 	struct FSample
@@ -312,6 +314,12 @@ namespace
 			else if (Key == "--cycles") Options.Cycles = ParseNumber(Value, 1, 64);
 			else if (Key == "--repeats") Options.Repeats = ParseNumber(Value, 3, 99);
 			else if (Key == "--seed")Options.Seed = static_cast<std::uint32_t>(ParseNumber(Value, 1, UINT32_MAX));
+			else if (Key == "--binned-cache")
+			{
+				if (Value != "on" && Value != "off")
+					throw std::runtime_error("--binned-cache expects on/off");
+				Options.BinnedCache = Value == "on";
+			}
 			else if (Key == "--output")Options.Output = Value;
 			else if (Key == "--machine")Options.Machine = Value;
 			else throw std::runtime_error("Unknown option: " + std::string(Key));
@@ -340,7 +348,7 @@ int main(int Argc, char** Argv)
 		{
 			std::cout << "MemoryBenchmarks [--slots 2..4096] [--cycles 1..64] [--repeats 3..99]\n"
 				" [--seed 1..4294967295] [--output path/prefix] [--machine label]\n"
-				"Default: 256 slots, 4 cycles, 12 repeats, seed 12345. Release only.\n";
+				"Default: 256 slots, 4 cycles, 12 repeats, seed 12345. Release only. -- binned-cache on|off (default on).\n";
 
 			return 0;
 		}
@@ -353,11 +361,11 @@ int main(int Argc, char** Argv)
 		FMalloc& System = FMemory::GetAllocator();
 		if (std::string_view(System.GetDescriptiveName()) != "DayStar CRT-backend system allocator")
 			throw std::runtime_error("FMemory backend changed; update benchmark labels/adapters before comparing");
-		FMallocBinned Binned;
+		FMallocBinned Binned(Options.BinnedCache ? FBinnedCacheConfig{} : FBinnedCacheConfig{ 0,0 });
 		std::array<FBackend, 3> Backends{ {
-				{"System",&System,AllocateEngine,ReleaseEngine,QueryEngine,nullptr},
-				{"CRT",nullptr,AllocateCrt,ReleaseCrt,nullptr,nullptr},
-				{"Binned",static_cast<FMalloc*>(&Binned),AllocateEngine,ReleaseEngine,QueryEngine,&Binned}
+				{ "System",&System,AllocateEngine,ReleaseEngine,QueryEngine,nullptr },
+				{ "CRT",nullptr,AllocateCrt,ReleaseCrt,nullptr,nullptr },
+				{ Options.BinnedCache ? "BinnedCached" : "BinnedUncached",static_cast<FMalloc*>(&Binned),AllocateEngine,ReleaseEngine,QueryEngine,&Binned }
 			} };
 		const auto RunId = std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::system_clock::now().time_since_epoch()).count();
@@ -370,24 +378,26 @@ int main(int Argc, char** Argv)
 		if (!Samples || !Summary)throw std::runtime_error("Cannot create output CSV files");
 		Samples.imbue(std::locale::classic());Summary.imbue(std::locale::classic());
 		Samples << std::setprecision(17);Summary << std::setprecision(17);
-		const std::string EnvironmentHeader = "run_id,platform,compiler,machine,logical_threads,seed,slots,cycles,repeats,warmups,alignment,touch_policy,";
-		Samples << EnvironmentHeader << "case,sizes,backend,round,order_position,allocation_pairs,operation_count,elapsed_ns,ns_per_pair,hold_checkpoint_op,held_count_trace,held_requested_trace,stats_available,probe_held_active,probe_held_requested,probe_held_capacity,probe_held_data,probe_held_metadata,probe_held_slabs,probe_held_large,after_active,after_requested,after_capacity,after_data,after_metadata,after_slabs,after_large,timed_page_allocation_calls\n";
+		const std::string EnvironmentHeader = "run_id,platform,compiler,machine,logical_threads,seed,slots,cycles,repeats,warmups,alignment,touch_policy,schema_version,binned_cache,max_cached_slabs_per_class,max_cached_bytes,";
+		Samples << EnvironmentHeader << "case,sizes,backend,round,order_position,allocation_pairs,operation_count,elapsed_ns,ns_per_pair,hold_checkpoint_op,held_count_trace,held_requested_trace,stats_available,probe_held_active,probe_held_requested,probe_held_capacity,probe_held_data,probe_held_metadata,probe_held_slabs,probe_held_large,after_active,after_requested,after_capacity,after_data,after_metadata,after_slabs,after_large,timed_page_allocation_calls,after_cached_slabs,after_cached_data,after_cached_metadata,cumulative_cache_hits\n";
 		Summary << EnvironmentHeader << "case,sizes,backend,allocation_pairs,min_ns_per_pair,median_ns_per_pair,max_ns_per_pair\n";
 		const auto WriteEnvironment = [&](std::ostream& Stream)
 			{
 				Stream << RunId << ',' << Quote(PlatformName()) << ',' << Quote(CompilerName()) << ','
 					<< Quote(Options.Machine) << ',' << std::thread::hardware_concurrency() << ','
 					<< Options.Seed << ',' << Options.Slots << ',' << Options.Cycles << ',' << Options.Repeats
-					<< ",1,16,volatile_first_last_byte,";
+					<< ",1,16,volatile_first_last_byte,2," << (Options.BinnedCache ? "on" : "off") << ','
+					<< Binned.GetCacheConfig().MaxCachedSlabsPerClass << ',' << Binned.GetCacheConfig().MaxCachedBytes << ',';
 			};
 		std::cout << PlatformName() << "; " << CompilerName() << "; machine=" << Options.Machine << '\n'
 			<< "Single thread; whole-trace timing includes dispatch/bookkeeping and boundary writes.\n"
 			<< "Hold statistics come from a separate untimed replay; CRT/System internal usage is unavailable.\n";
 		constexpr std::array<std::array<std::size_t, 3>, 6>Orders{ {
-			{{0,1,2}},{{1,2,0}},{{2,0,1}},{{2,1,0}},{{1,0,2}},{{0,2,1}}
+			{ { 0,1,2 } },{ { 1,2,0 } },{ { 2,0,1 } },{ { 2,1,0 } },{ { 1,0,2 } },{ { 0,2,1 } }
 			} };
 		for (std::size_t Case = 0;Case < Traces.size();++Case)
 		{
+			Binned.Trim();
 			const auto& Trace = Traces[Case];
 			std::array<FProbe, 3>Probes{};
 			std::array<std::vector<FSample>, 3>Results;
@@ -434,12 +444,14 @@ int main(int Argc, char** Argv)
 					if (Backends[Index].Binned)
 					{
 						Samples << "1,";WriteStats(Samples, Probes[Index].Held);Samples << ',';
-						WriteStats(Samples, Sample.After); Samples << ',' << Sample.PageCalls;
+						WriteStats(Samples, Sample.After); Samples << ',' << Sample.PageCalls
+							<< ',' << Sample.After.CachedSlabCount << ',' << Sample.After.CachedDataBytes
+							<< ',' << Sample.After.CachedMetadataBytes << ',' << Sample.After.CacheHits;
 					}
 					else
 					{
 						Samples << '0';
-						for (int Column = 0;Column < 15;++Column)Samples << ',';
+						for (int Column = 0;Column < 19;++Column)Samples << ',';
 					}
 					Samples << '\n';
 				}
@@ -456,6 +468,10 @@ int main(int Argc, char** Argv)
 			Samples.flush(); Summary.flush();
 			if (!Samples || !Summary) throw std::runtime_error("CSV write failed; results incomplete");
 		}
+		Binned.Trim();
+		CheckEmpty(Binned.GetStats());
+		if (Binned.GetStats().SlabCount || Binned.GetStats().DataRegionBytes || Binned.GetStats().MetadataRegionBytes)
+			throw std::runtime_error("Binned Trim did not release cached regions");
 		Samples.close(); Summary.close();
 		if (Samples.fail() || Summary.fail()) throw std::runtime_error("CSV close failed; results incomplete");
 		std::cout << "COMPLETE: " << SamplesPath << " and " << SummaryPath << '\n';

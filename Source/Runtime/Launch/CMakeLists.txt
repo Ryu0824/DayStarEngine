@@ -1,7 +1,7 @@
 set(LAUNCH_SOURCES
 	Private/EngineLoop.cpp
 	Private/Launch.cpp
-	Private/Windows/LaunchWindows.cpp
+	Private/WindowedEngineServices.cpp
 )
 
 add_library(Launch STATIC ${LAUNCH_SOURCES})
@@ -24,3 +24,10 @@ endif()
 target_link_libraries(Launch PUBLIC Core ApplicationCore RenderCore)
 
 target_compile_definitions(Launch PRIVATE UNICODE _UNICODE)
+option(DAYSTAR_BUILD_APP "Build the DayStar desktop application" ON)
+if(WIN32 AND DAYSTAR_BUILD_APP)
+	add_executable(DayStar WIN32 Private/Windows/LaunchWindows.cpp)
+	target_link_libraries(DayStar PRIVATE Launch)
+	add_dependencies(DayStar D3D11RHI)
+	target_compile_definitions(DayStar PRIVATE UNICODE _UNICODE)
+endif()

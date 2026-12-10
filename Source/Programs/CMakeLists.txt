@@ -85,3 +85,12 @@ daystar_add_test_target(EngineTests
 )
 
 add_subdirectory(MemoryTests)
+add_subdirectory(ModuleTests)
+
+add_subdirectory(LifecycleTests)
+
+add_subdirectory(RenderSyncTests)
+add_subdirectory(RenderSyncBenchmarks)
+add_subdirectory(WindowLifecycleTests)
+
+add_subdirectory(PresentationLifecycleTests)

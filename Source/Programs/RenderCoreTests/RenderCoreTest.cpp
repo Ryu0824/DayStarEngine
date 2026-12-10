@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <atomic>
+#include <thread>
 #include "Templates/RefCountPtr.h"
 #include "RenderingThread.h"
 #include "RHIResources.h"

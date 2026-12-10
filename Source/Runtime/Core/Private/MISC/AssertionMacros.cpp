@@ -5,17 +5,17 @@
 
 DEFINE_LOG_CATEGORY(LogCore);
 
-void ReportAssertFailed(const TCHAR* Expr, const char* File, int Line)
+void ReportAssertFailed(const DCHAR* Expr, const char* File, int Line)
 {
-	FDebug::Logf_Internal(TEXT("Assertion failed: %s [File: %hs] [Line: %d]"), Expr, File, Line);
+	FDebug::Logf_Internal(DTEXT("Assertion failed: %s [File: %hs] [Line: %d]"), Expr, File, Line);
 }
 
-void ReportAssertFailed(const TCHAR* Expr, const char* File, int Line, const TCHAR* Format, ...)
+void ReportAssertFailed(const DCHAR* Expr, const char* File, int Line, const DCHAR* Format, ...)
 {
 	va_list Args;
 	va_start(Args, Format);
 
-	TCHAR UserMsg[1024];
+	DCHAR UserMsg[1024];
 #if PLATFORM_WINDOWS
 	_vsnwprintf_s(UserMsg, 1024, _TRUNCATE, Format, Args);
 #else
@@ -24,19 +24,19 @@ void ReportAssertFailed(const TCHAR* Expr, const char* File, int Line, const TCH
 
 	va_end(Args);
 
-	FDebug::Logf_Internal(TEXT("Assertion failed: %s [File: %hs] [Line: %d] \n Reason: %s"), Expr, File, Line, UserMsg);
+	FDebug::Logf_Internal(DTEXT("Assertion failed: %s [File: %hs] [Line: %d] \n Reason: %s"), Expr, File, Line, UserMsg);
 }
 
-void ReportEnsureFailed(const TCHAR* Expr, const char* File, int Line)
+void ReportEnsureFailed(const DCHAR* Expr, const char* File, int Line)
 {
-	FDebug::Logf_Internal(TEXT("Ensure failed: %s. [File: %s] [Line: %d]"));
+	FDebug::Logf_Internal(DTEXT("Ensure failed: %s. [File: %s] [Line: %d]"));
 }
 
-void FDebug::Logf_Internal(const TCHAR* Format, ...)
+void FDebug::Logf_Internal(const DCHAR* Format, ...)
 {
 	va_list Args;
 	va_start(Args, Format);
-	TCHAR Buffer[2048];
+	DCHAR Buffer[2048];
 #if PLATFORM_WINDOWS
 	_vsnwprintf_s(Buffer, 2048, _TRUNCATE, Format, Args);
 #else

@@ -57,9 +57,9 @@ endif()
 option(DAYSTAR_BUILD_MEMORY_FAULT_TESTS "Build isolated memory fault-injection tests" ON)
 if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
 	daystar_add_memory_isolated(MemorySystemInjectedTests
-		"${MemoryCoreRoot}/Private/HAL/FMalloc.cpp"
-		"${MemoryCoreRoot}/Private/HAL/FMemory.cpp"
-		"${MemoryCoreRoot}/Private/HAL/MallocSystem.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMalloc.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMemory.cpp"
+		"${MemoryCoreRoot}/Private/Memory/MallocSystem.cpp"
 		HostEmergency.cpp FakeSystemHeap.cpp SystemMemoryTests.cpp
 	)
 	target_compile_definitions(MemorySystemInjectedTests PRIVATE DAYSTAR_TEST_SYSTEM_HEAP)
@@ -70,9 +70,9 @@ if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
 	daystar_add_memory_exit_case(Memory.SystemFatalRealloc MemorySystemInjectedTests fatal-realloc 94)
 	
 	daystar_add_memory_isolated(MemoryBinnedHostTests
-		"${MemoryCoreRoot}/Private/HAL/FMalloc.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FMalloc.cpp"
 		"${MemoryCoreRoot}/Private/HAL/PageRegion.cpp"
-		"${MemoryCoreRoot}/Private/HAL/MallocBinned.cpp"
+		"${MemoryCoreRoot}/Private/Memory/MallocBinned.cpp"
 		BinnedHostPlatform.cpp BinnedTests.cpp
 	)
 	target_compile_definitions(MemoryBinnedHostTests PRIVATE DAYSTAR_TEST_BINNED_PLATFORM)
@@ -95,4 +95,29 @@ if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
 	daystar_add_memory_case(Memory.PlatformSimulated16K MemoryPlatformHostTests 16384)
 	daystar_add_memory_exit_case(Memory.PlatformFatalRelease MemoryPlatformHostTests fatal-release 86)
 	daystar_add_memory_exit_case(Memory.PlatformInvalidConstants MemoryPlatformHostTests bad-system-info 86)
+endif()
+
+daystar_add_memory_native(MemoryBinnedCacheTests BinnedCacheTests.cpp)
+daystar_add_memory_case(Memory.BinnedCache MemoryBinnedCacheTests)
+daystar_add_memory_native(MemoryLinearArenaTests LinearArenaTests.cpp)
+daystar_add_memory_case(Memory.LinearArena MemoryLinearArenaTests)
+if(DAYSTAR_BUILD_MEMORY_FAULT_TESTS)
+	daystar_add_memory_isolated(MemoryBinnedCacheHostTests
+		"${MemoryCoreRoot}/Private/Memory/FMalloc.cpp"
+		"${MemoryCoreRoot}/Private/HAL/PageRegion.cpp"
+		"${MemoryCoreRoot}/Private/Memory/MallocBinned.cpp"
+		BinnedHostPlatform.cpp BinnedCacheTests.cpp)
+	daystar_add_memory_isolated(MemoryLinearArenaHostTests
+		"${MemoryCoreRoot}/Private/HAL/PageRegion.cpp"
+		"${MemoryCoreRoot}/Private/Memory/FLinearArena.cpp"
+		BinnedHostPlatform.cpp LinearArenaTests.cpp)
+	foreach(Target IN ITEMS MemoryBinnedCacheHostTests MemoryLinearArenaHostTests)
+		target_compile_definitions(${Target} PRIVATE DAYSTAR_TEST_BINNED_PLATFORM)
+	endforeach()
+	daystar_add_memory_case(Memory.BinnedCache4K MemoryBinnedCacheHostTests)
+	daystar_add_memory_case(Memory.BinnedCache16K MemoryBinnedCacheHostTests page16k)
+	daystar_add_memory_case(Memory.LinearArena4k MemoryLinearArenaTests)
+	daystar_add_memory_case(Memory.LinearArena16k MemoryLinearArenaTests page16k)
+	daystar_add_memory_exit_case(Memory.BinnedCachedDoubleFree MemoryBinnedCacheHostTests cached_doublefree 91)
+	daystar_add_memory_exit_case(Memory.LinearArenaInvalidAlignment MemoryPlatformHostTests badalign 91)
 endif()

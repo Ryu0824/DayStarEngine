@@ -6,13 +6,13 @@
 
 struct FLogCategoryBase
 {
-	const TCHAR* CategoryName;
-	FLogCategoryBase(const TCHAR* InName) :CategoryName(InName) {};
+	const DCHAR* CategoryName;
+	FLogCategoryBase(const DCHAR* InName) :CategoryName(InName) {};
 };
 
 #define DECLARE_LOG_CATEGORY_EXTERN(CategoryName, DefaultVerbosity) \
 	extern struct FLogCategory##CategoryName : public FLogCategoryBase { \
-		FLogCategory##CategoryName() : FLogCategoryBase(TEXT(#CategoryName)){} \
+		FLogCategory##CategoryName() : FLogCategoryBase(DTEXT(#CategoryName)){} \
 	} CategoryName
 
 #define DEFINE_LOG_CATEGORY(CategoryName) \
@@ -20,7 +20,7 @@ struct FLogCategoryBase
 
 struct CORE_API FMsg
 {
-	static void Logf(const char* File, int Line, const FLogCategoryBase& Category, ELogVerbosity::Type Verbosity, const TCHAR* Format, ...);
+	static void Logf(const char* File, int Line, const FLogCategoryBase& Category, ELogVerbosity::Type Verbosity, const DCHAR* Format, ...);
 };
 
 #define DS_LOG(CategoryName, Verbosity, Format, ...) \

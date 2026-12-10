@@ -2,28 +2,52 @@
 #include "RenderCoreAPI.h"
 #include <queue>
 #include <mutex>
-#include <functional>
 #include <condition_variable>
-#include <atomic>
+#include <memory>
 
+// 전방 선언
 class FRenderCommand;
+using FRenderThreadFinalizer = void(*)(void*) noexcept;
 
-class RENDERCORE_API FRenderCommandQueue
+RENDERCORE_API bool StartRenderingThread() noexcept;
+RENDERCORE_API bool StartRenderingThreadWithFinalizer(FRenderThreadFinalizer Finalizer, void* Context) noexcept;
+RENDERCORE_API bool IsRenderingThreadFinished() noexcept;
+RENDERCORE_API bool StopRenderingThread() noexcept;
+
+class RENDERCORE_API FRenderCommandQueue final
 {
 public:
 	static FRenderCommandQueue& Get();
 
-	void EnqueueCommand(FRenderCommand* Command);
-
-	void ExcuteCommands();
-
-	void RequestStop();
+	bool EnqueueCommand(FRenderCommand* Command) noexcept;
+	void RequestStop() noexcept;
+	bool HasFailed() const noexcept;
+	FRenderCommandQueue(const FRenderCommandQueue&) = delete;
+	FRenderCommandQueue& operator=(const FRenderCommandQueue&) = delete;
 
 private:
+	friend bool StartRenderingThreadWithFinalizer(FRenderThreadFinalizer, void*) noexcept;
+	friend bool StopRenderingThread() noexcept;
+	
 	FRenderCommandQueue() = default;
+	~FRenderCommandQueue();
 
-	std::queue<FRenderCommand*> CommandQueue;
-	std::mutex QueueMutex;
-	std::condition_variable QueueCondition;
-	std::atomic<bool> bIsRunning{ true };
+	bool PrepareStart() noexcept;
+	void Open() noexcept;
+	void ExecuteCommands() noexcept;
+	void CancelPending() noexcept;
+
+	enum class EState
+	{
+		Stopped,
+		Starting,
+		Accepting,
+		Draining
+	};
+
+	std::queue<std::unique_ptr<FRenderCommand>> Commands;
+	mutable std::mutex Mutex;
+	std::condition_variable Condition;
+	EState State = EState::Stopped;
+	bool Failed = false;
 };

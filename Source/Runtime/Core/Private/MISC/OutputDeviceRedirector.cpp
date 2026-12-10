@@ -11,7 +11,7 @@ void FOutputDeviceRedirector::AddOutputDevice(FOutputDevice* Device)
 	}
 }
 
-void FOutputDeviceRedirector::Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category)
+void FOutputDeviceRedirector::Serialize(const DCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category)
 {
 	for (int32 i = 0;i < BufferDevices.Num();++i)
 	{

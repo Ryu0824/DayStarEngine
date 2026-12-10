@@ -5,14 +5,14 @@
 
 struct FDebug
 {
-	static void Logf_Internal(const TCHAR* Format, ...);
+	static void Logf_Internal(const DCHAR* Format, ...);
 };
 
-extern CORE_API void ReportAssertFailed(const TCHAR* Expr, const char* File, int Line);
+extern CORE_API void ReportAssertFailed(const DCHAR* Expr, const char* File, int Line);
 
-extern CORE_API void ReportAssertFailed(const TCHAR* Expr, const char* File, int Line, const TCHAR* Format, ...);
+extern CORE_API void ReportAssertFailed(const DCHAR* Expr, const char* File, int Line, const DCHAR* Format, ...);
 
-extern CORE_API void ReportEnsureFailed(const TCHAR* Expr, const char* File, int Line);
+extern CORE_API void ReportEnsureFailed(const DCHAR* Expr, const char* File, int Line);
 
 #ifndef DO_CHECK
 #define DO_CHECK 1
@@ -22,7 +22,7 @@ extern CORE_API void ReportEnsureFailed(const TCHAR* Expr, const char* File, int
 #define check(expr) \
 		do{ \
 			if (!(expr)) {\
-				ReportAssertFailed(TEXT(#expr),__FILE__,__LINE__); \
+				ReportAssertFailed(DTEXT(#expr),__FILE__,__LINE__); \
 				FPlatformMisc::DebugBreak();\
 			}\
 		} while(false)
@@ -30,7 +30,7 @@ extern CORE_API void ReportEnsureFailed(const TCHAR* Expr, const char* File, int
 #define checkf(expr, format, ...)\
 		do{ \
 			if (!(expr)) {\
-				ReportAssertFailed(TEXT(#expr),__FILE__,__LINE__, format ,##__VA_ARGS__); \
+				ReportAssertFailed(DTEXT(#expr),__FILE__,__LINE__, format ,##__VA_ARGS__); \
 				FPlatformMisc::DebugBreak(); \
 			}\
 		} while (false)
@@ -40,7 +40,7 @@ extern CORE_API void ReportEnsureFailed(const TCHAR* Expr, const char* File, int
 			static bool bExcuted = false; \
 			if (!bExcuted) { \
 			bExcuted = true; \
-			ReportEnsureFailed(TEXT(#expr),__FILE__,__LINE__);\
+			ReportEnsureFailed(DTEXT(#expr),__FILE__,__LINE__);\
 			} \
 			return false; \
 		}()))

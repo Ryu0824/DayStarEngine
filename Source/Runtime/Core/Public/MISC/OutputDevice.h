@@ -10,5 +10,5 @@ class CORE_API FOutputDevice
 public:
 	virtual ~FOutputDevice() = default;
 
-	virtual void Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category) = 0;
+	virtual void Serialize(const DCHAR* Message, ELogVerbosity::Type Verbosity, const FLogCategoryBase& Category) = 0;
 };

@@ -1,10 +1,20 @@
-set(APPLICATIONCORE_SOURECE
+set(APPLICATIONCORE_SOURCE
 	Private/GenericPlatform/GenericApplicationMessageHandler.cpp
 	Private/GenericPlatform/GenericApplication.cpp
 	Private/GenericPlatform/GenericWindow.cpp
 )
 
-add_library(ApplicationCore SHARED ${APPLICATIONCORE_SOURECE})
+if(WIN32)
+	list(APPEND APPLICATIONCORE_SOURCE Private/Windows/WindowsApplication.cpp)
+else()
+	list(APPEND APPLICATIONCORE_SOURCE Private/GenericPlatform/PlatformApplication.cpp)
+endif()
+
+add_library(ApplicationCore SHARED ${APPLICATIONCORE_SOURCE})
+
+if(WIN32)
+	target_link_libraries(ApplicationCore PRIVATE user32 gdi32)
+endif()
 
 target_include_directories(ApplicationCore
 	PUBLIC

@@ -1,5 +1,5 @@
 #include "HostAlignedMemory.h"
-#include "HAL/SystemHeap.h"
+#include "Memory/SystemHeap.h"
 #include "FakeSystemHeap.h"
 #include "TestCheck.h"
 #include <algorithm>

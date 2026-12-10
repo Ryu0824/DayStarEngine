@@ -7,7 +7,7 @@ class CORE_API FString
 {
 public:
 	FString() = default;
-	FString(const TCHAR* InStr)
+	FString(const DCHAR* InStr)
 	{
 		if (InStr)
 		{
@@ -22,7 +22,7 @@ public:
 		}
 	}
 
-	FString& operator=(const TCHAR* InStr)
+	FString& operator=(const DCHAR* InStr)
 	{
 		if (InStr)
 		{
@@ -56,12 +56,12 @@ public:
 		return *this;
 	}
 
-	const TCHAR* operator*() const
+	const DCHAR* operator*() const
 	{
-		return Data.Num() > 0 ? Data.GetData() : TEXT("");
+		return Data.Num() > 0 ? Data.GetData() : DTEXT("");
 	}
 
-	bool operator==(const TCHAR* Instr) const
+	bool operator==(const DCHAR* Instr) const
 	{
 		for (int32 i = 0;Instr[i] != '\0'; ++i)
 		{
@@ -74,5 +74,5 @@ public:
 	int32 Len() const { return Data.Num() > 0 ? Data.Num() - 1 : 0; }
 
 private:
-	TArray<TCHAR> Data;
+	TArray<DCHAR> Data;
 };

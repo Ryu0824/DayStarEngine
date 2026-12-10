@@ -1,5 +1,9 @@
 #include "RenderCommandQueue.h"
 #include "RenderingThread.h"
+#include "CoreGlobals.h"
+#include "Logging/LogMacros.h"
+
+FRenderCommandQueue::~FRenderCommandQueue() = default;
 
 FRenderCommandQueue& FRenderCommandQueue::Get()
 {
@@ -7,43 +11,132 @@ FRenderCommandQueue& FRenderCommandQueue::Get()
 	return Instance;
 }
 
-void FRenderCommandQueue::EnqueueCommand(FRenderCommand* Command)
+bool FRenderCommandQueue::PrepareStart() noexcept
 {
-	{
-		std::lock_guard<std::mutex> Lock(QueueMutex);
-		CommandQueue.push(Command);
-	}
-	QueueCondition.notify_one();
+	std::lock_guard<std::mutex> Lock(Mutex);
+	if (State != EState::Stopped || !Commands.empty())
+		return false;
+
+	Failed = false;
+	State = EState::Starting;
+	return true;
 }
 
-void FRenderCommandQueue::ExcuteCommands()
+void FRenderCommandQueue::Open() noexcept
 {
-	FRHICommandListImmediate RHICmdList;
-
-	while (true)
 	{
-		FRenderCommand* Task = nullptr;
-		{
-			std::unique_lock<std::mutex> Lock(QueueMutex);
-			QueueCondition.wait(Lock, [this]() {return !CommandQueue.empty() || !bIsRunning;});
-
-			if (!bIsRunning && CommandQueue.empty()) break;
-
-			Task = CommandQueue.front();
-			CommandQueue.pop();
-		}
-
-		if (Task)
-		{
-			Task->DoTask(RHICmdList);
-
-			delete Task;
-		}
+		std::lock_guard<std::mutex> Lock(Mutex);
+		if (State == EState::Starting) State = EState::Accepting;
 	}
+
+	Condition.notify_all();
 }
 
-void FRenderCommandQueue::RequestStop()
+bool FRenderCommandQueue::EnqueueCommand(FRenderCommand* Command) noexcept
 {
-	bIsRunning = false;
-	QueueCondition.notify_all();
+	std::unique_ptr<FRenderCommand> Owned(Command);
+	if (!Owned)
+		return false;
+
+	try
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		if (State != EState::Accepting) 
+			return false;
+
+		Commands.push(std::move(Owned));
+	}
+	catch (...)
+	{
+		return false;
+	}
+
+	Condition.notify_one();
+	return true;
+}
+
+void FRenderCommandQueue::RequestStop() noexcept
+{
+	{
+		std::lock_guard<std::mutex> Lock(Mutex);
+		if (State != EState::Stopped)
+			State = EState::Draining;
+	}
+
+	Condition.notify_all();
+}
+
+bool FRenderCommandQueue::HasFailed() const noexcept
+{
+	std::lock_guard<std::mutex> Lock(Mutex);
+	return Failed;
+}
+
+void FRenderCommandQueue::CancelPending() noexcept
+{
+	for (;;)
+	{
+		std::unique_ptr<FRenderCommand> Dropped;
+		{
+			std::lock_guard<std::mutex> Lock(Mutex);
+			State = EState::Draining;
+			if (Commands.empty())
+			{
+				State = EState::Stopped;
+				break;
+			}
+			Dropped = std::move(Commands.front());
+			Commands.pop();
+		}
+	}
+	Condition.notify_all();
+}
+
+void FRenderCommandQueue::ExecuteCommands() noexcept
+{
+	FRHICommandListImmediate List;
+
+	for (;;)
+	{
+		std::unique_ptr<FRenderCommand> Task;
+		{
+			std::unique_lock<std::mutex> Lock(Mutex);
+			Condition.wait(Lock, [this]
+				{
+					return !Commands.empty() || State == EState::Draining || State == EState::Stopped;
+				});
+			if (Commands.empty())
+			{
+				State = EState::Stopped;
+				return;
+			}
+			Task = std::move(Commands.front());
+			Commands.pop();
+		}
+		
+		try
+		{
+			Task->DoTask(List);
+		}
+		catch (...)
+		{
+			{
+				std::lock_guard<std::mutex> Lock(Mutex);
+				Failed = true;
+				State = EState::Draining;
+			}
+			RequestEngineExit();
+
+			try
+			{
+				const FLogCategoryBase Category(DTEXT("RenderingThread"));
+				DS_LOG(Category, ELogVerbosity::Error, DTEXT("Render command failed: %s"), Task->GetDebugName());
+			}
+			catch(...){}
+
+			Task.reset();
+			CancelPending();
+			return;
+		}
+	}
 }

@@ -8,7 +8,8 @@
 #include <dlfcn.h>
 #endif
 
-void* FPlatformProcess::GetDllHandle(const TCHAR* Filename)
+// Dll에 대한 정보를 현재 프로세스에 가상 주소 테이블에 맵핑
+void* FPlatformProcess::GetDllHandle(const DCHAR* Filename)
 {
 #if PLATFORM_WINDOWS
 	void* Handle = LoadLibraryW(Filename);
@@ -18,12 +19,13 @@ void* FPlatformProcess::GetDllHandle(const TCHAR* Filename)
 
 	if (!Handle)
 	{
-		DS_LOG(LogCore, ELogVerbosity::Error, TEXT("Failed to load DLL : %s"), Filename);
+		DS_LOG(LogCore, ELogVerbosity::Error, DTEXT("Failed to load DLL : %s"), Filename);
 	}
 
 	return Handle;
 }
 
+// 로드한 DLL 정보를 해제
 void FPlatformProcess::FreeDllHandle(void* DllHandle)
 {
 	if (DllHandle)
@@ -36,6 +38,7 @@ void FPlatformProcess::FreeDllHandle(void* DllHandle)
 	}
 }
 
+// 로드한 DLL에 대한 정보 내 익스포트 테이블 내 함수 주소(가상 주소)를 받음
 void* FPlatformProcess::GetDllExport(void* DllHandle, const char* ProcName)
 {
 	if (!DllHandle || !ProcName) return nullptr;
