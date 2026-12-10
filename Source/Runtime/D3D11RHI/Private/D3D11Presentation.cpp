@@ -245,8 +245,10 @@ namespace
 		void ShutdownModule() noexcept override
 		{
 			if (LivePresentations)
+			{
 				LogFailure(DTEXT("Module unload with live presentation"), E_UNEXPECTED);
-			std::terminate();
+				std::terminate();
+			}
 		}
 	};
 }
