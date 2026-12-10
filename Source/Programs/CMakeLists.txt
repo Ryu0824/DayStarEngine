@@ -92,3 +92,5 @@ add_subdirectory(LifecycleTests)
 add_subdirectory(RenderSyncTests)
 add_subdirectory(RenderSyncBenchmarks)
 add_subdirectory(WindowLifecycleTests)
+
+add_subdirectory(PresentationLifecycleTests)

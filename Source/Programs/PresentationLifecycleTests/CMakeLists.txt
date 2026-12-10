@@ -1,0 +1,4 @@
+add_executable(PresentationLifecycleTests PresentationLifecycleTests.cpp)
+target_link_libraries(PresentationLifecycleTests PRIVATE Launch)
+add_test(NAME Engine.PresentationLifecycle COMMAND PresentationLifecycleTests)
+set_tests_properties(Engine.PresentationLifecycle PROPERTIES LABELS "PresentationTests" TIMEOUT 30)
