@@ -154,6 +154,25 @@
         "EngineLifecycleTests",
         "RenderSyncTests"
       ]
+    },
+    {
+      "name": "windows-debug-presentation",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests"
+      ]
+    },
+    {
+      "name": "windows-release-app",
+      "configurePreset": "windows-vs2026-app",
+      "configuration": "Release",
+      "targets": [
+        "DayStar"
+      ]
     }
   ],
   "testPresets": [
@@ -220,6 +239,15 @@
       "filter": {
         "include": {
           "label": "^(WindowLifecycletests|LifecycleTests|RenderSyncTests)$"
+        }
+      }
+    },
+    {
+      "name": "widnows-debug-presentation",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests)$"
         }
       }
     }

@@ -7,7 +7,11 @@
 
 // 전방 선언
 class FRenderCommand;
+using FRenderThreadFinalizer = void(*)(void*) noexcept;
+
 RENDERCORE_API bool StartRenderingThread() noexcept;
+RENDERCORE_API bool StartRenderingThreadWithFinalizer(FRenderThreadFinalizer Finalizer, void* Context) noexcept;
+RENDERCORE_API bool IsRenderingThreadFinished() noexcept;
 RENDERCORE_API bool StopRenderingThread() noexcept;
 
 class RENDERCORE_API FRenderCommandQueue final
@@ -22,7 +26,7 @@ public:
 	FRenderCommandQueue& operator=(const FRenderCommandQueue&) = delete;
 
 private:
-	friend bool StartRenderingThread() noexcept;
+	friend bool StartRenderingThreadWithFinalizer(FRenderThreadFinalizer, void*) noexcept;
 	friend bool StopRenderingThread() noexcept;
 	
 	FRenderCommandQueue() = default;

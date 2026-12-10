@@ -4,12 +4,21 @@
 #include "RenderingThread.h"
 #include "RenderFrameLimiter.h"
 #include "CoreGlobals.h"
+#include "Logging/LogMacros.h"
 #include <chrono>
+#include <atomic>
+#include <thread>
 #include <stdexcept>
 #include <exception>
 
 namespace
 {
+	using FClock = std::chrono::steady_clock;
+	uint64 Elapsed(FClock::time_point Start)
+	{
+		return static_cast<uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(FClock::now() - Start).count());
+	}
+
 	class FWindowMessageHandler final : public FGenericApplicationMessageHandler
 	{
 	public:
@@ -38,6 +47,14 @@ namespace
 			return DTEXT("WindowFrame");
 		}
 	};
+
+	struct FWindowInitTag
+	{
+		static const DCHAR* Name()
+		{
+			return DTEXT("WindowRHIInit");
+		}
+	};
 }
 
 struct FWindowedServiceState
@@ -47,15 +64,35 @@ struct FWindowedServiceState
 	TSharedPtr<FWindowMessageHandler> Handler;
 	std::unique_ptr<FRenderFrameLimiter> Limiter;
 	std::chrono::steady_clock::time_point NextFrame{};
-	uint32 FrameIntervalsMs = 16;
-	bool OwnsRenderer = false;
+	uint32 FrameIntervalsMs = 0;
+	bool OwnsRenderer = false, NativeBackend = false, OwnsModule = false;
+	IRHIPresentationModule* Module = nullptr;
+	IRHIPresentation* Presentation = nullptr;
+	std::atomic<bool> Ready{ false };
+	std::atomic<ERHIPresentStatus> Status{ ERHIPresentStatus::Presented };
+	uint64 SubmittedFrames = 0, AdmissionWaitNanoseconds = 0;
+	std::atomic<uint64> PresentedFrames{ 0 }, ResizeCount{ 0 }, RenderCpuNanoseconds{ 0 }, PresentNanoSeconds{ 0 };
+
+	static void Finalize(void* Context) noexcept
+	{
+		auto& S = *static_cast<FWindowedServiceState*>(Context);
+		if (S.Presentation)
+		{
+			S.Presentation->ShutdownDevice();
+			S.Module->DestroyPresentation(S.Presentation);
+			S.Presentation = nullptr;
+		}
+	}
 };
 
-FWindowedEngineServices::FWindowedEngineServices(TSharedPtr<FGenericApplication> App, uint32 Interval)
+FWindowedEngineServices::FWindowedEngineServices(TSharedPtr<FGenericApplication> App, uint32 Interval,
+	IRHIPresentationModule* Module)
 	:State(std::make_unique<FWindowedServiceState>())
 {
+	State->NativeBackend = !App && !Module;
 	State->Application = std::move(App);
 	State->FrameIntervalsMs = Interval;
+	State->Module = Module;
 }
 
 FWindowedEngineServices::~FWindowedEngineServices()
@@ -68,13 +105,39 @@ FWindowedEngineServices::~FWindowedEngineServices()
 	ReleasePrepared();
 }
 
+FWindowRenderStats FWindowedEngineServices::GetRenderStats() const noexcept
+{
+	return { State->SubmittedFrames,State->PresentedFrames.load(),State->ResizeCount.load(),
+	State->AdmissionWaitNanoseconds,State->RenderCpuNanoseconds.load(),State->PresentNanoSeconds.load() };
+}
+
 bool FWindowedEngineServices::Prepare(const DCHAR*)
 {
-	FModuleManager::Get();
+	auto& Modules = FModuleManager::Get();
 	if (!State->Application)
 		State->Application = CreatePlatformApplication();
 
-	return State->Application.IsValid();
+	if (!State->Application)
+		return false;
+
+	if (State->NativeBackend)
+	{
+		const bool AlreadyLoaded = Modules.GetModule(DTEXT("D3D11RHI.dll")) != nullptr;
+		EModuleError Error = EModuleError::None;
+		IModuleInterface* Loaded = Modules.LoadModule(DTEXT("D3D11RHI.dll"), &Error);
+
+		State->OwnsModule = Loaded && !AlreadyLoaded;
+		State->Module = dynamic_cast<IRHIPresentationModule*>(Loaded);
+
+		if (!State->Module)
+		{
+			const FLogCategoryBase Category(DTEXT("WindowedEngine"));
+			DS_LOG(Category, ELogVerbosity::Error, DTEXT("D3D11RHI module unavailable (module error %u)"), static_cast<unsigned>(Error));
+
+			return false;
+		}
+	}
+	return true;
 }
 
 bool FWindowedEngineServices::Initialize()
@@ -94,16 +157,53 @@ bool FWindowedEngineServices::Initialize()
 bool FWindowedEngineServices::StartRenderer()
 {
 	State->Limiter = std::make_unique<FRenderFrameLimiter>(2);
-	if (!StartRenderingThread())
+	State->Ready.store(false);
+	State->Status.store(ERHIPresentStatus::Presented);
+	if (!StartRenderingThreadWithFinalizer(&FWindowedServiceState::Finalize,State.get()))
 	{
 		State->Limiter.reset();
 		return false;
 	}
 
 	State->OwnsRenderer = true;
-	State->NextFrame = std::chrono::steady_clock::now();
 
-	return true;
+	try
+	{
+		if (State->Module)
+		{
+			auto* S = State.get();
+			const FRHIOutputDesc Output{ State->Window->GetOSWindowHandle(),1280,720 };
+			if (!FEnqueueCommandHelper<FWindowInitTag>()([S, Output](FRHICommandListImmediate&)
+				{
+					S->Presentation = S->Module->CreatePresentation();
+					if (!S->Presentation || !S->Presentation->InitializeDevice() || !S->Presentation->CreateOutput(Output))
+						throw std::runtime_error("RHI initialization failed");
+					S->Ready.store(true, std::memory_order_release);
+				}))
+				throw std::runtime_error("RHI init submission failed");
+
+			while (!State->Ready.load(std::memory_order_acquire))
+			{
+				if (IsRenderingThreadFinished() || IsEngineExitRequested())
+					throw std::runtime_error("RHI startup interrupted");
+
+				State->Application->PumpMessages(0.0f);
+				if (State->Application->HasFailed())
+					throw std::runtime_error("Application pump failed");
+				State->Application->WaitForEvents(1);
+			}
+		}
+		State->NextFrame = FClock::now();
+
+		return true;
+	}
+	catch (...)
+	{
+		if (!StopRenderer())
+			std::terminate();
+
+		throw;
+	}
 }
 
 void FWindowedEngineServices::Tick()
@@ -115,15 +215,15 @@ void FWindowedEngineServices::Tick()
 		if (State->Application->HasFailed())
 			throw std::runtime_error("Application message wait failed");
 
-		if (IsEngineExitRequested())
-			return;
-
 		if (RendererFailed())
 			throw std::runtime_error("Render thread failed");
 
-		const auto Now = std::chrono::steady_clock::now();
+		if (IsEngineExitRequested())
+			return;
 
-		if (State->Handler->Minimized || Now < State->NextFrame)
+		const auto Now = FClock::now();
+
+		if (State->Handler->Minimized || !State->Handler->Width || !State->Handler->Height || Now<State->NextFrame)
 		{
 			State->Application->WaitForEvents(8);
 			continue;
@@ -133,19 +233,43 @@ void FWindowedEngineServices::Tick()
 
 		if (Admission == EFrameAdmission::WouldBlock)
 		{
-			State->Application->WaitForEvents(8);
+			const auto Begin = FClock::now();
+			State->Application->WaitForEvents(1);
+			State->AdmissionWaitNanoseconds += Elapsed(Begin);
 			continue;
 		}
 
 		if (Admission != EFrameAdmission::Ready)
 			throw std::runtime_error("Frame admission failed");
 
-		if (!FEnqueueCommandHelper<FWindowFrameTag>()([](FRHICommandListImmediate&) {}) ||
-			!State->Limiter->EndFrame())
+		FRHIPresentFrame Frame;
+		Frame.Width = State->Handler->Width;
+		Frame.Height = State->Handler->Height;
+
+		auto* S = State.get();
+
+		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S,Frame](FRHICommandListImmediate&) 
+			{
+				if (!S->Presentation)
+					return;
+
+				const auto Begin = FClock::now();
+				const auto Result = S->Presentation->RenderFrame(Frame);
+				S->RenderCpuNanoseconds.fetch_add(Elapsed(Begin), std::memory_order_relaxed);
+				S->PresentNanoSeconds.fetch_add(Result.PresentNanoseconds, std::memory_order_relaxed);
+				if (Result.Resized)
+					S->ResizeCount.fetch_add(1, std::memory_order_relaxed);
+				if (Result.Status == ERHIPresentStatus::Presented)
+					S->PresentedFrames.fetch_add(1, std::memory_order_relaxed);
+				S->Status.store(Result.Status, std::memory_order_release);
+				if (Result.Status == ERHIPresentStatus::Fatal)
+					throw std::runtime_error("RHI frame failed");
+			}) || !State->Limiter->EndFrame())
 			throw std::runtime_error("Window frame submission failed");
 
-		State->NextFrame = std::chrono::steady_clock::now() + std::chrono::milliseconds(State->FrameIntervalsMs);
-
+		++State->SubmittedFrames;
+		const uint32 Delay = State->Status.load(std::memory_order_acquire) == ERHIPresentStatus::Occluded ? 100 : State->FrameIntervalsMs;
+		State->NextFrame = std::chrono::steady_clock::now() + std::chrono::milliseconds(Delay);
 		return;
 	}
 }
@@ -154,32 +278,42 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 {
 	if (!State->OwnsRenderer)
 		return true;
-
-	FRenderCommandFence Final;
-	const bool Submitted = Final.BeginFence();
-
 	FRenderCommandQueue::Get().RequestStop();
 
-	if (Submitted && State->Application)
+	while (!IsRenderingThreadFinished())
 	{
 		try
 		{
-			while (Final.GetStatus() == ERenderFenceStatus::Pending)
-			{
+			if (State->Application)
 				State->Application->PumpMessages(0.0f);
-				if (State->Application->HasFailed())
-					break;
-				State->Application->WaitForEvents(8);
-			}
 		}
 		catch(...){}
-	}
+		try
+		{
+			if (State->Application)
+				State->Application->WaitForEvents(1);
+		}
+		catch(...){}
 
+		std::this_thread::yield();
+	}
 	if (!StopRenderingThread())
 		return false;
-
 	State->OwnsRenderer = false;
 	State->Limiter.reset();
+
+	try
+	{
+		const auto Stats = GetRenderStats();
+		
+		const FLogCategoryBase Category(DTEXT("WindowedEngine"));
+		DS_LOG(Category, ELogVerbosity::Log,
+			DTEXT("Render stats: submitted=%llu presented=%llu resize=%llu admissionWaitNs=%llu renderCpuNs=%llu presentCallNs=%llu"),
+			static_cast<unsigned long long>(Stats.SubmittedFrames), static_cast<unsigned long long>(Stats.PresentedFrames),
+			static_cast<unsigned long long>(Stats.ResizeCount), static_cast<unsigned long long>(Stats.AdmissionWaitNanoseconds),
+			static_cast<unsigned long long>(Stats.RenderCpuNanoseconds), static_cast<unsigned long long>(Stats.PresentNanoseconds));
+	}
+	catch(...){}
 	return true;
 }
 
@@ -213,4 +347,18 @@ void FWindowedEngineServices::ShutdownInitialized() noexcept
 void FWindowedEngineServices::ReleasePrepared() noexcept
 {
 	State->Application.Reset();
+	if (State->OwnsModule)
+	{
+		try
+		{
+			if (!FModuleManager::Get().UnloadModule(DTEXT("D3D11RHI.dll")))
+				std::terminate();
+		}
+		catch (...)
+		{
+			std::terminate();
+		}
+		State->OwnsModule = false;
+		State->Module = nullptr;
+	}
 }

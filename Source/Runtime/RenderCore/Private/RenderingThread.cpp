@@ -12,6 +12,7 @@ namespace
 		std::thread Worker;
 		std::thread::id Owner;
 		bool Joining = false;
+		std::atomic<bool> Finished{ true };
 	};
 
 	FRenderThreadControl& Control()
@@ -23,6 +24,16 @@ namespace
 }
 
 bool StartRenderingThread() noexcept
+{
+	return StartRenderingThreadWithFinalizer(nullptr, nullptr);
+}
+
+bool IsRenderingThreadFinished() noexcept
+{
+	return Control().Finished.load(std::memory_order_acquire);
+}
+
+bool StartRenderingThreadWithFinalizer(FRenderThreadFinalizer Finalizer, void* Context) noexcept
 {
 	if (InRenderThread)
 		return false;
@@ -37,22 +48,29 @@ bool StartRenderingThread() noexcept
 		return false;
 
 	auto& Queue = FRenderCommandQueue::Get();
+
 	if (!Queue.PrepareStart())
 		return false;
+
+	State.Finished.store(false, std::memory_order_release);
 
 	try
 	{
 		State.Worker = std::thread(
-			[&Queue]
+			[&Queue, &State, Finalizer, Context]
 			{
 				InRenderThread = true;
 				Queue.ExecuteCommands();
+				if (Finalizer)
+					Finalizer(Context);
 				InRenderThread = false;
+				State.Finished.store(true, std::memory_order_release);
 			});
 	}
 	catch (...)
 	{
 		Queue.CancelPending();
+		State.Finished.store(true, std::memory_order_release);
 		return false;
 	}
 
