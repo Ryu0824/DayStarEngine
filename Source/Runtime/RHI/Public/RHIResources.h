@@ -27,7 +27,8 @@ class RHI_API FRHIVertexBuffer : public FRHIResource
 {
 public:
 	FRHIVertexBuffer(uint32 InSize, uint32 InUsage)
-		:Size(InSize),Usage(InUsage){ }
+		:Size(InSize), Usage(InUsage) {
+	}
 
 	uint32 GetSize()const { return Size; }
 	uint32 GetUsage() const { return Usage; }
@@ -35,4 +36,139 @@ public:
 private:
 	uint32 Size;
 	uint32 Usage;
+};
+
+enum class ERHIShaderStage : uint8
+{
+	Vertex,
+	Pixel
+};
+class RHI_API FRHIShader : public FRHIResource
+{
+public:
+	explicit FRHIShader(ERHIShaderStage InStage)
+		:Stage(InStage)
+	{
+	}
+
+	ERHIShaderStage GetState() const noexcept
+	{
+		return Stage;
+	}
+private:
+	ERHIShaderStage Stage;
+};
+
+enum class ERHIPrimitiveType : uint8
+{
+	TriangleList,
+	TriangleStrip,
+	LineList
+};
+
+enum class ERHIVertexSemantic : uint8
+{
+	Position,
+	Color
+};
+
+enum  class ERHIVertexFormat : uint8
+{
+	Float2,
+	Float3,
+	Float4
+};
+
+struct FRHIVertexElement
+{
+	ERHIVertexSemantic Semantic;
+	ERHIVertexFormat Format;
+	uint32 Offset;
+};
+
+struct FRHIGraphicsPipelineDesc
+{
+	FRHIShader* VertexShader = nullptr;
+	FRHIShader* PixelShader = nullptr;
+	const FRHIVertexElement* Elements = nullptr;
+	uint32 ElementCount = 0;
+	uint32 VertexStride = 0;
+	ERHIPrimitiveType PrimitiveType = ERHIPrimitiveType::TriangleList;
+};
+
+class RHI_API FRHIGraphicsPipeline : public FRHIResource
+{
+public:
+	explicit FRHIGraphicsPipeline(const FRHIGraphicsPipelineDesc& Desc)
+		:Stride(Desc.VertexStride), Primitive(Desc.PrimitiveType)
+	{
+	}
+
+	uint32 GetVertexStride() const noexcept
+	{
+		return Stride;
+	}
+
+	ERHIPrimitiveType GetPrimitiveType() const noexcept
+	{
+		return Primitive;
+	}
+
+private:
+	uint32 Stride;
+	ERHIPrimitiveType Primitive;
+};
+
+template<class T> class TRHIResourceRef
+{
+	T* Resource = nullptr;
+public:
+	TRHIResourceRef() = default;
+	explicit TRHIResourceRef(T* In)
+	{
+		Reset(In);
+	}
+	~TRHIResourceRef()
+	{
+		Reset();
+	}
+
+	TRHIResourceRef(const TRHIResourceRef&) = delete;
+	TRHIResourceRef& operator=(const TRHIResourceRef&) = delete;
+	TRHIResourceRef(TRHIResourceRef&& Other) noexcept
+		:Resource(Other.Resource)
+	{
+		Other.Resoruce = nullptr;
+	}
+	TRHIResourceRef& operator=(TRHIResourceRef&& Other) noexcept
+	{
+		if (this != &Other)
+		{
+			Reset();
+			Resource = Other.Resource;
+			Other.Resource = nullptr;
+		}
+
+		return *this;
+	}
+
+	void Reset(T* In = nullptr) noexcept
+	{
+		if (In)
+			In->AddRef();
+		T* Old = Resource;
+		Resource = In;
+		if (Old)
+			Old->Release();
+	}
+
+	T* Get() const noexcept
+	{
+		return Resource;
+	}
+
+	explicit operator bool() const noexcept
+	{
+		return Resource != nullptr;
+	}
 };

@@ -173,6 +173,19 @@
       "targets": [
         "DayStar"
       ]
+    },
+    {
+      "name": "windows-debug-triangle",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests"
+      ]
     }
   ],
   "testPresets": [
@@ -248,6 +261,15 @@
       "filter": {
         "include": {
           "label": "^(PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-triangle",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
         }
       }
     }
