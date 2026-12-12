@@ -17,7 +17,7 @@ FDynamicRHI& FRHICommandListImmediate::GetBackend() const
 
 void FRHICommandListImmediate::SetGraphicsPipeline(FRHIGraphicsPipeline* Pipeline)
 {
-	GetBackend().RHISetGraphicsPipeline(Pipeline);
+	GetBackend().RHISetGraphicsPipeline(Pipeline);;
 }
 
 void FRHICommandListImmediate::SetViewport(float MinX, float MinY, float MinZ, float MaxX, float MaxY, float MaxZ)
