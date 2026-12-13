@@ -1,4 +1,4 @@
-#include "RHIPresentation.h"
+#include "DynamicRHI.h"
 #include "Logging/LogMacros.h"
 #include "MISC/AssertionMacros.h"
 #include <windows.h>
@@ -8,6 +8,7 @@
 #include <chrono>
 #include <thread>
 #include <exception>
+#include <stdexcept>
 
 namespace
 {
@@ -26,11 +27,25 @@ namespace
 		catch (...) {}
 	}
 
-	class FD3D11Presentation final : public IRHIPresentation
+	struct FD3D11State
 	{
 		const std::thread::id Owner = std::this_thread::get_id();
 		ComPtr<ID3D11Device> Device;
 		ComPtr<ID3D11DeviceContext> Context;
+		uint32 LiveResources = 0;
+		uint32 LiveOutputs = 0;
+		uint64 BufferCreations = 0;
+		uint64 ShaderCreations = 0;
+		uint64 PipelineCreations = 0;
+		uint32 BoundStride = 0;
+		uint32 BoundBufferSize = 0;
+		uint32 BoundOffset = 0;
+		ERHIPrimitiveType 
+	};
+
+	class FD3D11Presentation final : public IRHIPresentation
+	{
+		
 		ComPtr<IDXGISwapChain1> SwapChain;
 		ComPtr<ID3D11RenderTargetView> Target;
 
