@@ -5,6 +5,8 @@ void FRHICommandListImmediate::BindBackend(FDynamicRHI& InBackend)
 {
 	if (Backend && Backend != &InBackend)
 		throw std::logic_error("Command list backend already bound");
+
+	Backend = &InBackend;
 }
 
 FDynamicRHI& FRHICommandListImmediate::GetBackend() const
