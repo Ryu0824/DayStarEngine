@@ -36,3 +36,19 @@ void FRHICommandListImmediate::DrawPimitive(ERHIPrimitiveType Primitive, uint32 
 {
 	GetBackend().RHIDrawPrimitive(Primitive, BaseVertex, PrimitiveCount, InstanceCount);
 }
+
+bool FRHICommandListImmediate::UpdateUniformBuffer(FRHIUniformBuffer* Buffer, const void* Data, uint32 Size)
+{
+	if (!Buffer || !Data || !FRHIUniformBuffer::ValidSize(Size) || Size != Buffer->GetSize())
+		return false;
+
+	return GetBackend().RHIUpdateUniformBuffer(Buffer, Data, Size);
+}
+
+void FRHICommandListImmediate::SetUniformBuffer(ERHIShaderStage Stage, uint32 Slot, FRHIUniformBuffer* Buffer)
+{
+	if (!Buffer || (Stage != ERHIShaderStage::Vertex && Stage != ERHIShaderStage::Pixel))
+		throw std::invalid_argument("Invalid uniform binding");
+
+	GetBackend().RHISetUniformBuffer(Stage, Slot, Buffer);
+}

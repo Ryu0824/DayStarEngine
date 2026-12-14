@@ -66,6 +66,10 @@ bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFi
 		if (!Pipeline)
 			throw std::runtime_error("Triangle pipeline creation failed");
 
+		Uniform.Reset(RHI.RHICreateUniformBuffer(sizeof(FTransformUniforms)));
+		if (!Uniform)
+			throw std::runtime_error("Transform uniform creation failed");
+		++Stats.Creations;
 		const FLogCategoryBase Category(DTEXT("TriangleRenderer"));
 		DS_LOG(Category, ELogVerbosity::Log, DTEXT("Triangle initialized: vertexBuffers=1 shaders=2 pipeline=1"));
 		return true;
@@ -77,16 +81,35 @@ bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFi
 	}
 }
 
-void FSimpleTriangleRenderer::Draw(FRHICommandListImmediate& Commands, uint32 Width, uint32 Height)
+void FSimpleTriangleRenderer::Draw(FRHICommandListImmediate& Commands, const FRenderFrameData& Frame)
 {
 	if (!IsInRenderingThread() || !Pipeline)
 		throw std::logic_error("Triangle renderer is not ready");
+
+	const uint32 Width = Frame.Output.Width;
+	const uint32 Height = Frame.Output.Height;
 
 	if (!Width || !Height)
 		return;
 
 	Commands.SetViewport(0, 0, 0, static_cast<float>(Width), static_cast<float>(Height), 1);
 	Commands.SetGraphicsPipeline(Pipeline.Get());
+
+	if (!Uploaded || LastRevision != Frame.Revision)
+	{
+		const auto Start = std::chrono::steady_clock::now();
+		if (!Commands.UpdateUniformBuffer(Uniform.Get(), &Frame.Transform, sizeof(Frame.Transform)))
+			throw std::runtime_error("Transform uniform update failed");
+
+		Stats.UpdateNs += std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now() - Start).count();
+		++Stats.Updates;
+		Stats.Bytes += sizeof(Frame.Transform);
+		Uploaded = true;
+		LastRevision = Frame.Revision;
+	}
+
+	Commands.SetUniformBuffer(ERHIShaderStage::Vertex, 0, Uniform.Get());
 	Commands.SetVertexBuffer(Vertices.Get(), 0, 0);
 	Commands.DrawPimitive(ERHIPrimitiveType::TriangleList, 0, 1, 1);
 }
@@ -100,6 +123,8 @@ void FSimpleTriangleRenderer::Shutdown() noexcept
 		std::terminate();
 
 	Backend->RHIClearBindings();
+	Uniform.Reset();
+	Uploaded = false;
 	Pipeline.Reset();
 	Vertices.Reset();
 	PixelShader.Reset();

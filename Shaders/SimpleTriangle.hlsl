@@ -1,3 +1,8 @@
+cbuffer TransformConstants : register(b0)
+{
+    row_major float4x4 WorldViewProjection;
+}
+
 struct FVertexInput
 {
     float3 Position : POSITION;
@@ -13,7 +18,7 @@ struct FVertexOutput
 FVertexOutput VSMain(FVertexInput Input)
 {
     FVertexOutput Output;
-    Output.Position = float4(Input.Position, 1.0f);
+    Output.Position = mul(float4(Input.Position, 1.0f), WorldViewProjection);
     Output.Color = Input.Color;
     return Output;
 }

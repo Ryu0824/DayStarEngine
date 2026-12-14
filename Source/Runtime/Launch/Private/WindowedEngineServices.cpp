@@ -71,6 +71,10 @@ struct FWindowedServiceState
 	IDynamicRHIModule* Module = nullptr;
 	FDynamicRHI* RHI = nullptr;
 	FSimpleTriangleRenderer Triangle;
+	FTriangleView View;
+	FFrameClock Clock;
+	uint64 MatrixNs = 0;
+	FUniformStats FinalUniformStats{};
 	std::basic_string<DCHAR> ShaderFile;
 	IRHIPresentation* Presentation = nullptr;
 	std::atomic<bool> Ready{ false };
@@ -105,7 +109,7 @@ FWindowedEngineServices::FWindowedEngineServices(TSharedPtr<FGenericApplication>
 {
 	if (!ShaderFile || !*ShaderFile)
 		throw std::invalid_argument("Shader path is empty");
-	
+
 	State->ShaderFile = ShaderFile;
 	State->NativeBackend = !App && !Module;
 	State->Application = std::move(App);
@@ -126,7 +130,9 @@ FWindowedEngineServices::~FWindowedEngineServices()
 FWindowRenderStats FWindowedEngineServices::GetRenderStats() const noexcept
 {
 	return { State->SubmittedFrames,State->PresentedFrames.load(),State->ResizeCount.load(),
-	State->AdmissionWaitNanoseconds,State->RenderCpuNanoseconds.load(),State->PresentNanoSeconds.load(),State->DrawCalls.load()};
+	State->AdmissionWaitNanoseconds,State->RenderCpuNanoseconds.load(),State->PresentNanoSeconds.load(),State->DrawCalls.load(),
+	State->FinalUniformStats.Creations, State->FinalUniformStats.Updates,State->FinalUniformStats.Bytes,
+	State->FinalUniformStats.UpdateNs, State->MatrixNs };
 }
 
 bool FWindowedEngineServices::Prepare(const DCHAR*)
@@ -177,7 +183,7 @@ bool FWindowedEngineServices::StartRenderer()
 	State->Limiter = std::make_unique<FRenderFrameLimiter>(2);
 	State->Ready.store(false);
 	State->Status.store(ERHIPresentStatus::Presented);
-	if (!StartRenderingThreadWithFinalizer(&FWindowedServiceState::Finalize,State.get()))
+	if (!StartRenderingThreadWithFinalizer(&FWindowedServiceState::Finalize, State.get()))
 	{
 		State->Limiter.reset();
 		return false;
@@ -249,8 +255,10 @@ void FWindowedEngineServices::Tick()
 
 		const auto Now = FClock::now();
 
-		if (State->Handler->Minimized || !State->Handler->Width || !State->Handler->Height || Now<State->NextFrame)
+		if (State->Handler->Minimized || !State->Handler->Width || !State->Handler->Height || Now < State->NextFrame)
 		{
+			if (State->Handler->Minimized || !State->Handler->Width || !State->Handler->Height)
+				State->Clock.Pause();
 			State->Application->WaitForEvents(8);
 			continue;
 		}
@@ -268,25 +276,26 @@ void FWindowedEngineServices::Tick()
 		if (Admission != EFrameAdmission::Ready)
 			throw std::runtime_error("Frame admission failed");
 
-		FRHIPresentFrame Frame;
-		Frame.Width = State->Handler->Width;
-		Frame.Height = State->Handler->Height;
-
+		const auto Time = State->Clock.Advance(Now);
+		const auto Start = FClock::now();
+		const auto Frame = State->View.Build(State->Handler->Width, State->Handler->Height, Time);
+		State->MatrixNs += Elapsed(Start);
+		
 		auto* S = State.get();
 
-		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S,Frame](FRHICommandListImmediate& Commands) 
+		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S, Frame](FRHICommandListImmediate& Commands)
 			{
 				if (!S->Presentation)
 					return;
 
 				const auto Begin = FClock::now();
-				auto Result = S->Presentation->BeginFrame(Frame);
+				auto Result = S->Presentation->BeginFrame(Frame.Output);
 				const bool Resized = Result.Resized;
 				if (Result.Status == ERHIPresentStatus::Ready)
 				{
-					S->Triangle.Draw(Commands, Frame.Width, Frame.Height);
+					S->Triangle.Draw(Commands, Frame);
 					S->DrawCalls.fetch_add(1, std::memory_order_relaxed);
-					Result = S->Presentation->Present(Frame.VSync);
+					Result = S->Presentation->Present(Frame.Output.VSync);
 
 					if (Result.Status == ERHIPresentStatus::Ready)
 						throw std::logic_error("Present returned invalid Ready status");
@@ -324,13 +333,13 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 			if (State->Application)
 				State->Application->PumpMessages(0.0f);
 		}
-		catch(...){}
+		catch (...) {}
 		try
 		{
 			if (State->Application)
 				State->Application->WaitForEvents(1);
 		}
-		catch(...){}
+		catch (...) {}
 
 		std::this_thread::yield();
 	}
@@ -342,7 +351,7 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 	try
 	{
 		const auto Stats = GetRenderStats();
-		
+
 		const FLogCategoryBase Category(DTEXT("WindowedEngine"));
 		DS_LOG(Category, ELogVerbosity::Log,
 			DTEXT("Render stats: submitted=%llu presented=%llu resize=%llu admissionWaitNs=%llu renderCpuNs=%llu presentCallNs=%llu draws=%llu"),
@@ -350,8 +359,17 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 			static_cast<unsigned long long>(Stats.ResizeCount), static_cast<unsigned long long>(Stats.AdmissionWaitNanoseconds),
 			static_cast<unsigned long long>(Stats.RenderCpuNanoseconds), static_cast<unsigned long long>(Stats.PresentNanoseconds),
 			static_cast<unsigned long long>(Stats.DrawCalls));
+
+		const FLogCategoryBase TransformLog(DTEXT("Transforms"));
+		DS_LOG(TransformLog, ELogVerbosity::Log,
+			DTEXT("UniformCreates=%llu UniformUpdates=%llu uploadBytes=%llu updateNs=%llu matrixNs=%llu"),
+			static_cast<unsigned long long>(Stats.UniformBufferCreations), 
+			static_cast<unsigned long long>(Stats.UniformBufferUpdates),
+			static_cast<unsigned long long>(Stats.UniformBufferUploadBytes), 
+			static_cast<unsigned long long>(Stats.UniformBufferUpdateNanoseconds),
+			static_cast<unsigned long long>(Stats.MatrixCalculationNanoseconds));
 	}
-	catch(...){}
+	catch (...) {}
 	return true;
 }
 

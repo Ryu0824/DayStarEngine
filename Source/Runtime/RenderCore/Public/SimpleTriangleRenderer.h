@@ -1,16 +1,33 @@
 #pragma once
 #include "RenderCoreAPI.h"
 #include "RHICommandList.h"
+#include "RenderFrameData.h"
+
+struct FUniformStats
+{
+	uint64 Creations = 0;
+	uint64 Updates = 0;
+	uint64 Bytes = 0;
+	uint64 UpdateNs = 0;
+};
 
 class RENDERCORE_API FSimpleTriangleRenderer final
 {
 public:
 	~FSimpleTriangleRenderer();
 	bool Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFile);
-	void Draw(FRHICommandListImmediate& Commands, uint32 Width, uint32 Height);
+	void Draw(FRHICommandListImmediate& Commands, const FRenderFrameData& Frame);
+	FUniformStats GetStats() const noexcept
+	{
+		return Stats;
+	}
 	void Shutdown() noexcept;
 
 private:
+	FUniformStats Stats;
+	uint64 LastRevision = 0;
+	bool Uploaded = false;
+	TRHIResourceRef<FRHIUniformBuffer> Uniform;
 	FDynamicRHI* Backend = nullptr;
 	TRHIResourceRef<FRHIVertexBuffer> Vertices;
 	TRHIResourceRef<FRHIShader> VertexShader;

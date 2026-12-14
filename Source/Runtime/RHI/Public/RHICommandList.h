@@ -8,8 +8,11 @@ public:
 	void SetGraphicsPipeline(FRHIGraphicsPipeline* Pipeline);
 	void SetViewport(float MinX, float MinY, float MinZ, float MaxX, float MaxY, float MaxZ);
 	void SetVertexBuffer(FRHIVertexBuffer* Buffer, uint32 StreamIndex, uint32 Offset);
+	bool UpdateUniformBuffer(FRHIUniformBuffer* Buffer, const void* Data, uint32 Size);
+	void SetUniformBuffer(ERHIShaderStage Stage, uint32 Slot, FRHIUniformBuffer* Buffer);
 	void DrawPimitive(ERHIPrimitiveType Primitive, uint32 BaseVertex, uint32 PrimitiveCount, uint32 InstanceCount);
 	void Flush(){}
+
 private:
 	FDynamicRHI& GetBackend() const;
 	FDynamicRHI* Backend = nullptr;

@@ -18,7 +18,6 @@ public:
 	}
 	uint32 GetRefCount() const { return RefCount; }
 
-
 private:
 	mutable std::atomic<uint32> RefCount;
 };
@@ -36,6 +35,25 @@ public:
 private:
 	uint32 Size;
 	uint32 Usage;
+};
+
+class RHI_API FRHIUniformBuffer : public FRHIResource
+{
+	uint32 Size;
+public:
+	static constexpr bool ValidSize(uint32 Bytes) noexcept
+	{
+		return Bytes && Bytes <= 65536 && Bytes % 16 == 0;
+	}
+
+	explicit FRHIUniformBuffer(uint32 Bytes)
+		:Size(Bytes)
+	{ }
+
+	uint32 GetSize() const noexcept
+	{
+		return Size;
+	}
 };
 
 enum class ERHIShaderStage : uint8

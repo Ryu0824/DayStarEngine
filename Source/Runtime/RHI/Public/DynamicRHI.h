@@ -16,6 +16,9 @@ public:
 	virtual FRHIShader* RHICreateShader(ERHIShaderStage Stage, const DCHAR* File, const char* Entry) = 0;
 	virtual FRHIGraphicsPipeline* RHICreateGraphicsPipeline(const FRHIGraphicsPipelineDesc&) = 0;
 
+	virtual FRHIUniformBuffer* RHICreateUniformBuffer(uint32 Size) = 0;
+	virtual bool RHIUpdateUniformBuffer(FRHIUniformBuffer* Buffer, const void* Data, uint32 Size) = 0;
+	virtual void RHISetUniformBuffer(ERHIShaderStage Stage, uint32 Slot, FRHIUniformBuffer* Buffer) = 0;
 	virtual void RHISetGraphicsPipeline(FRHIGraphicsPipeline*) = 0;
 	virtual void RHISetViewPort(float MinX, float MinY, float MinZ, float MaxX, float MaxY, float MaxZ) = 0;
 	virtual void RHISetVertexBuffer(FRHIVertexBuffer* VertexBuffer, uint32 StreamIndex, uint32 Offset) = 0;

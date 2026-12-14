@@ -186,6 +186,22 @@
         "RenderSyncTests",
         "RHITests"
       ]
+    },
+    {
+      "name": "windows-debug-transform",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests",
+        "TransformTests",
+        "ScalarTransformTests",
+        "UniformBufferTests"
+      ]
     }
   ],
   "testPresets": [
@@ -270,6 +286,15 @@
       "filter": {
         "include": {
           "label": "^(TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-transform",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
         }
       }
     }
