@@ -16,6 +16,7 @@ struct FRHIPresentFrame
 
 enum class ERHIPresentStatus :uint8
 {
+	Ready,
 	Presented,
 	Suspended,
 	Occluded,

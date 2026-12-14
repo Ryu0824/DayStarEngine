@@ -13,5 +13,4 @@ public:
 private:
 	FDynamicRHI& GetBackend() const;
 	FDynamicRHI* Backend = nullptr;
-
 };

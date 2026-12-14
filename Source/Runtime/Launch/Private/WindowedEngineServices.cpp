@@ -3,6 +3,8 @@
 #include "Modules/ModuleManager.h"
 #include "RenderingThread.h"
 #include "RenderFrameLimiter.h"
+#include "SimpleTriangleRenderer.h"
+#include <string>
 #include "CoreGlobals.h"
 #include "Logging/LogMacros.h"
 #include <chrono>
@@ -63,32 +65,48 @@ struct FWindowedServiceState
 	TSharedPtr<FGenericWindow> Window;
 	TSharedPtr<FWindowMessageHandler> Handler;
 	std::unique_ptr<FRenderFrameLimiter> Limiter;
-	std::chrono::steady_clock::time_point NextFrame{};
+	FClock::time_point NextFrame{};
 	uint32 FrameIntervalsMs = 0;
 	bool OwnsRenderer = false, NativeBackend = false, OwnsModule = false;
-	IRHIPresentationModule* Module = nullptr;
+	IDynamicRHIModule* Module = nullptr;
+	FDynamicRHI* RHI = nullptr;
+	FSimpleTriangleRenderer Triangle;
+	std::basic_string<DCHAR> ShaderFile;
 	IRHIPresentation* Presentation = nullptr;
 	std::atomic<bool> Ready{ false };
 	std::atomic<ERHIPresentStatus> Status{ ERHIPresentStatus::Presented };
 	uint64 SubmittedFrames = 0, AdmissionWaitNanoseconds = 0;
 	std::atomic<uint64> PresentedFrames{ 0 }, ResizeCount{ 0 }, RenderCpuNanoseconds{ 0 }, PresentNanoSeconds{ 0 };
+	std::atomic<uint64> DrawCalls{ 0 };
 
 	static void Finalize(void* Context) noexcept
 	{
 		auto& S = *static_cast<FWindowedServiceState*>(Context);
+		S.Triangle.Shutdown();
+
 		if (S.Presentation)
 		{
-			S.Presentation->ShutdownDevice();
-			S.Module->DestroyPresentation(S.Presentation);
+			S.RHI->RHIDestroyPresentation(S.Presentation);
 			S.Presentation = nullptr;
+		}
+
+		if (S.RHI)
+		{
+			S.RHI->Shutdown();
+			S.Module->DestroyRHI(S.RHI);
+			S.RHI = nullptr;
 		}
 	}
 };
 
 FWindowedEngineServices::FWindowedEngineServices(TSharedPtr<FGenericApplication> App, uint32 Interval,
-	IRHIPresentationModule* Module)
+	IDynamicRHIModule* Module, const DCHAR* ShaderFile)
 	:State(std::make_unique<FWindowedServiceState>())
 {
+	if (!ShaderFile || !*ShaderFile)
+		throw std::invalid_argument("Shader path is empty");
+	
+	State->ShaderFile = ShaderFile;
 	State->NativeBackend = !App && !Module;
 	State->Application = std::move(App);
 	State->FrameIntervalsMs = Interval;
@@ -108,7 +126,7 @@ FWindowedEngineServices::~FWindowedEngineServices()
 FWindowRenderStats FWindowedEngineServices::GetRenderStats() const noexcept
 {
 	return { State->SubmittedFrames,State->PresentedFrames.load(),State->ResizeCount.load(),
-	State->AdmissionWaitNanoseconds,State->RenderCpuNanoseconds.load(),State->PresentNanoSeconds.load() };
+	State->AdmissionWaitNanoseconds,State->RenderCpuNanoseconds.load(),State->PresentNanoSeconds.load(),State->DrawCalls.load()};
 }
 
 bool FWindowedEngineServices::Prepare(const DCHAR*)
@@ -127,7 +145,7 @@ bool FWindowedEngineServices::Prepare(const DCHAR*)
 		IModuleInterface* Loaded = Modules.LoadModule(DTEXT("D3D11RHI.dll"), &Error);
 
 		State->OwnsModule = Loaded && !AlreadyLoaded;
-		State->Module = dynamic_cast<IRHIPresentationModule*>(Loaded);
+		State->Module = dynamic_cast<IDynamicRHIModule*>(Loaded);
 
 		if (!State->Module)
 		{
@@ -173,11 +191,19 @@ bool FWindowedEngineServices::StartRenderer()
 		{
 			auto* S = State.get();
 			const FRHIOutputDesc Output{ State->Window->GetOSWindowHandle(),1280,720 };
-			if (!FEnqueueCommandHelper<FWindowInitTag>()([S, Output](FRHICommandListImmediate&)
+			if (!FEnqueueCommandHelper<FWindowInitTag>()([S, Output](FRHICommandListImmediate& Commands)
 				{
-					S->Presentation = S->Module->CreatePresentation();
-					if (!S->Presentation || !S->Presentation->InitializeDevice() || !S->Presentation->CreateOutput(Output))
-						throw std::runtime_error("RHI initialization failed");
+					S->RHI = S->Module->CreateRHI();
+					if (!S->RHI)
+						throw std::runtime_error("RHI Creation failed");
+					S->RHI->Init();
+					S->Presentation = S->RHI->RHICreatePresentation(Output);
+					if (!S->Presentation)
+						throw std::runtime_error("RHI output creation failed");
+
+					Commands.BindBackend(*S->RHI);
+					if (!S->Triangle.Initialize(*S->RHI, S->ShaderFile.c_str()))
+						throw std::runtime_error("Triangle initialization failed");
 					S->Ready.store(true, std::memory_order_release);
 				}))
 				throw std::runtime_error("RHI init submission failed");
@@ -248,13 +274,24 @@ void FWindowedEngineServices::Tick()
 
 		auto* S = State.get();
 
-		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S,Frame](FRHICommandListImmediate&) 
+		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S,Frame](FRHICommandListImmediate& Commands) 
 			{
 				if (!S->Presentation)
 					return;
 
 				const auto Begin = FClock::now();
-				const auto Result = S->Presentation->RenderFrame(Frame);
+				auto Result = S->Presentation->BeginFrame(Frame);
+				const bool Resized = Result.Resized;
+				if (Result.Status == ERHIPresentStatus::Ready)
+				{
+					S->Triangle.Draw(Commands, Frame.Width, Frame.Height);
+					S->DrawCalls.fetch_add(1, std::memory_order_relaxed);
+					Result = S->Presentation->Present(Frame.VSync);
+
+					if (Result.Status == ERHIPresentStatus::Ready)
+						throw std::logic_error("Present returned invalid Ready status");
+				}
+				Result.Resized = Resized;
 				S->RenderCpuNanoseconds.fetch_add(Elapsed(Begin), std::memory_order_relaxed);
 				S->PresentNanoSeconds.fetch_add(Result.PresentNanoseconds, std::memory_order_relaxed);
 				if (Result.Resized)
@@ -269,7 +306,7 @@ void FWindowedEngineServices::Tick()
 
 		++State->SubmittedFrames;
 		const uint32 Delay = State->Status.load(std::memory_order_acquire) == ERHIPresentStatus::Occluded ? 100 : State->FrameIntervalsMs;
-		State->NextFrame = std::chrono::steady_clock::now() + std::chrono::milliseconds(Delay);
+		State->NextFrame = FClock::now() + std::chrono::milliseconds(Delay);
 		return;
 	}
 }
@@ -308,10 +345,11 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 		
 		const FLogCategoryBase Category(DTEXT("WindowedEngine"));
 		DS_LOG(Category, ELogVerbosity::Log,
-			DTEXT("Render stats: submitted=%llu presented=%llu resize=%llu admissionWaitNs=%llu renderCpuNs=%llu presentCallNs=%llu"),
+			DTEXT("Render stats: submitted=%llu presented=%llu resize=%llu admissionWaitNs=%llu renderCpuNs=%llu presentCallNs=%llu draws=%llu"),
 			static_cast<unsigned long long>(Stats.SubmittedFrames), static_cast<unsigned long long>(Stats.PresentedFrames),
 			static_cast<unsigned long long>(Stats.ResizeCount), static_cast<unsigned long long>(Stats.AdmissionWaitNanoseconds),
-			static_cast<unsigned long long>(Stats.RenderCpuNanoseconds), static_cast<unsigned long long>(Stats.PresentNanoseconds));
+			static_cast<unsigned long long>(Stats.RenderCpuNanoseconds), static_cast<unsigned long long>(Stats.PresentNanoseconds),
+			static_cast<unsigned long long>(Stats.DrawCalls));
 	}
 	catch(...){}
 	return true;

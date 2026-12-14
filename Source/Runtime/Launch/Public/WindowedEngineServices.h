@@ -2,12 +2,13 @@
 #include "EngineLoop.h"
 #include "GenericPlatform/GenericApplication.h"
 #include <memory>
-#include "RHIPresentation.h"
+#include "DynamicRHI.h"
 
 struct FWindowRenderStats
 {
 	uint64 SubmittedFrames = 0, PresentedFrames = 0, ResizeCount = 0;
 	uint64 AdmissionWaitNanoseconds = 0, RenderCpuNanoseconds = 0, PresentNanoseconds = 0;
+	uint64 DrawCalls = 0;
 };
 
 struct FWindowedServiceState;
@@ -16,7 +17,8 @@ class FWindowedEngineServices final : public IEngineLoopServices
 {
 public:
 	explicit FWindowedEngineServices(TSharedPtr<FGenericApplication> InApplication = {}, uint32 FrameIntervalsMs = 0,
-		IRHIPresentationModule* InPresentationModule = nullptr);
+		IDynamicRHIModule* InRHIModule = nullptr,
+		const DCHAR* ShaderFile = DTEXT("Shaders/SimpleTriangle.hlsl"));
 	~FWindowedEngineServices() override;
 
 	FWindowRenderStats GetRenderStats() const noexcept;
