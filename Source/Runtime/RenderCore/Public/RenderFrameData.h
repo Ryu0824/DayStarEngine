@@ -20,7 +20,7 @@ struct FRenderFrameData
 
 class FTriangleView
 {
-	FMatrix View = FMatrix::MakeLookAt({ -200,0,0 }, { 0,0,0 }, { 0,0,1 });
+	FMatrix View = FMatrix::MakeLookAt({ 0,0,-200 }, { 0,0,0 }, { 0,1,0 });
 	FMatrix Projection{};
 	FMatrix World{};
 	FMatrix ViewProjection{};
@@ -75,7 +75,7 @@ public:
 				const float Angle = float(std::fmod(LastTime, 8.0)) * FMath::Pi / 4;
 				World = FMatrix::MakeScale({ 100,100,100 }) * FMatrix::MakeRotationZ(Angle);
 			}
-			Cached.Transform.WorldViewProjection = World * View * Projection;
+			Cached.Transform.WorldViewProjection = World * ViewProjection;
 			++Cached.Revision;
 			ViewDirty = false;
 		}
