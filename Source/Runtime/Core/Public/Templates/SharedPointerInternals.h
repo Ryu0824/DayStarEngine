@@ -2,6 +2,11 @@
 #include "CoreTypes.h"
 #include "Memory/FMemory.h"
 #include <atomic>
+#include <utility>
+#include <memory>
+#include <functional>
+#include <type_traits>
+#include <new>
 
 enum class ESPMode
 {

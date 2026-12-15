@@ -1,5 +1,5 @@
 #include "Logging/LogMacros.h"
-#include "Misc/AssertionMacros.h"
+#include "MISC/AssertionMacros.h"
 #include "MISC/OutputDeviceRedirector.h"
 #include <cstdio>
 #include <cstdarg>

@@ -70,7 +70,6 @@ namespace
 	};
 }
 
-
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR CmdLine,int)
 {
 	try
