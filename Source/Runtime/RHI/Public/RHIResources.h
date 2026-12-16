@@ -156,7 +156,7 @@ public:
 	TRHIResourceRef(TRHIResourceRef&& Other) noexcept
 		:Resource(Other.Resource)
 	{
-		Other.Resoruce = nullptr;
+		Other.Resource = nullptr;
 	}
 	TRHIResourceRef& operator=(TRHIResourceRef&& Other) noexcept
 	{

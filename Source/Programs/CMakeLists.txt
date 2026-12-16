@@ -94,3 +94,6 @@ add_subdirectory(RenderSyncBenchmarks)
 add_subdirectory(WindowLifecycleTests)
 
 add_subdirectory(PresentationLifecycleTests)
+add_subdirectory(TriangleLifecycleTests)
+add_subdirectory(TransformTests)
+add_subdirectory(UniformBufferTests)
