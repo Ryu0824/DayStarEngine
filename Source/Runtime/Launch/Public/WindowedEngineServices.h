@@ -24,7 +24,7 @@ class FWindowedEngineServices final : public IEngineLoopServices
 public:
 	explicit FWindowedEngineServices(TSharedPtr<FGenericApplication> InApplication = {}, uint32 FrameIntervalsMs = 0,
 		IDynamicRHIModule* InRHIModule = nullptr,
-		const DCHAR* ShaderFile = DTEXT("Shaders/SimpleTriangle.hlsl"));
+		const DCHAR* ShaderFile = DTEXT("Shaders/SimpleMesh.hlsl"));
 	~FWindowedEngineServices() override;
 
 	FWindowRenderStats GetRenderStats() const noexcept;

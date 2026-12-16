@@ -12,14 +12,14 @@
 
 namespace
 {
-	std::filesystem::path GetTriangleShaderPath()
+	std::filesystem::path GetMeshShaderPath()
 	{
 		wchar_t Path[32768];
 		const DWORD Length = GetModuleFileNameW(nullptr, Path, 32768);
 		if (!Length || Length >= 32768)
 			throw std::runtime_error("Unable to locate executable directory");
 
-		return std::filesystem::path(Path).parent_path()/L"Shaders"/L"SimpleTriangle.hlsl";
+		return std::filesystem::path(Path).parent_path()/L"Shaders"/L"SimpleMesh.hlsl";
 	}
 
 	class FWindowsLaunchOutput final : public FOutputDevice
@@ -75,7 +75,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR CmdLine,int)
 	try
 	{
 		FLaunchLogScope LogScope;
-		const auto ShaderPath = GetTriangleShaderPath();
+		const auto ShaderPath = GetMeshShaderPath();
 		FWindowedEngineServices Services({}, 0, nullptr, ShaderPath.c_str());
 		return GuardedMainWithServices(CmdLine, Services);
 	}

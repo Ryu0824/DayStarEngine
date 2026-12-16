@@ -72,12 +72,38 @@ struct alignas(16) FMatrix
 		return A;
 	}
 
+	static FMatrix MakeRotationX(float Angle)
+	{
+		const float C = FMath::Cos(Angle);
+		const float S = FMath::Sin(Angle);
+		FMatrix A = Identity();
+		
+		A.M[1][1] = C;
+		A.M[1][2] = S;
+		A.M[2][1] = -S;
+		A.M[2][2] = C;
+		return A;
+	}
+
+	static FMatrix MakeRotationY(float Angle)
+	{
+		const float C = FMath::Cos(Angle);
+		const float S = FMath::Sin(Angle);
+		FMatrix A = Identity();
+
+		A.M[0][0] = C;
+		A.M[0][2] = -S;
+		A.M[2][0] = S;
+		A.M[2][2] = C;
+		return A;
+	}
+
 	static FMatrix MakeRotationZ(float Angle)
 	{
 		const float C = FMath::Cos(Angle);
 		const float S = FMath::Sin(Angle);
-
 		FMatrix A = Identity();
+
 		A.M[0][0] = C;
 		A.M[0][1] = S;
 		A.M[1][0] = -S;

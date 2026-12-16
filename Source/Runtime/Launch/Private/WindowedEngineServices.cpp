@@ -1,9 +1,10 @@
+#include "Stats/Stats.h"
 #include "WindowedEngineServices.h"
 #include "PlatformApplication.h"
 #include "Modules/ModuleManager.h"
 #include "RenderingThread.h"
 #include "RenderFrameLimiter.h"
-#include "SimpleTriangleRenderer.h"
+#include "SimpleMeshRenderer.h"
 #include <string>
 #include "CoreGlobals.h"
 #include "Logging/LogMacros.h"
@@ -70,9 +71,13 @@ struct FWindowedServiceState
 	bool OwnsRenderer = false, NativeBackend = false, OwnsModule = false;
 	IDynamicRHIModule* Module = nullptr;
 	FDynamicRHI* RHI = nullptr;
-	FSimpleTriangleRenderer Triangle;
-	FTriangleView View;
+	FSimpleMeshRenderer Mesh;
+	FSceneView View;
 	FFrameClock Clock;
+#if DAYSTAR_ENABLE_STATS
+	FGenericApplication Capture;
+	uint64 LastWait = 0;
+#endif
 	uint64 MatrixNs = 0;
 	FUniformStats FinalUniformStats{};
 	std::basic_string<DCHAR> ShaderFile;
@@ -86,7 +91,7 @@ struct FWindowedServiceState
 	static void Finalize(void* Context) noexcept
 	{
 		auto& S = *static_cast<FWindowedServiceState*>(Context);
-		S.Triangle.Shutdown();
+		S.Mesh.Shutdown();
 
 		if (S.Presentation)
 		{
@@ -110,6 +115,7 @@ FWindowedEngineServices::FWindowedEngineServices(TSharedPtr<FGenericApplication>
 	if (!ShaderFile || !*ShaderFile)
 		throw std::invalid_argument("Shader path is empty");
 
+	State->View.SetCamera({ -250,-250,180 }, {}, { 0,0,1 });
 	State->ShaderFile = ShaderFile;
 	State->NativeBackend = !App && !Module;
 	State->Application = std::move(App);
@@ -208,7 +214,7 @@ bool FWindowedEngineServices::StartRenderer()
 						throw std::runtime_error("RHI output creation failed");
 
 					Commands.BindBackend(*S->RHI);
-					if (!S->Triangle.Initialize(*S->RHI, S->ShaderFile.c_str()))
+					if (!S->Mesh.Initialize(*S->RHI, S->ShaderFile.c_str()))
 						throw std::runtime_error("Triangle initialization failed");
 					S->Ready.store(true, std::memory_order_release);
 				}))
@@ -277,23 +283,41 @@ void FWindowedEngineServices::Tick()
 			throw std::runtime_error("Frame admission failed");
 
 		const auto Time = State->Clock.Advance(Now);
+#if DAYSTAR_ENABLE_STATS
+		auto& Game = CurrentFrameStats();
+		Game = {};
+		Game.FrameNumber = Time.FrameNumber;
+		Game.Resumed = Time.FrameNumber > 1 && Time.DeltaSeconds == 0;
+		Game.AdmissionWaitNs = State->AdmissionWaitNanoseconds - State->LastWait;
+		State->LastWait = State->AdmissionWaitNanoseconds;
+#endif
+
 		const auto Start = FClock::now();
-		const auto Frame = State->View.Build(State->Handler->Width, State->Handler->Height, Time);
+		const auto Frame = [&] {
+			DS_PROFILE_SCOPE(Matrix);
+			return State->View.Build(State->Handler->Width, State->Handler->Height, Time);
+			}();
 		State->MatrixNs += Elapsed(Start);
 		
 		auto* S = State.get();
 
-		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S, Frame](FRHICommandListImmediate& Commands)
+		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S, Frame, Number = Time.FrameNumber](FRHICommandListImmediate& Commands)
 			{
 				if (!S->Presentation)
 					return;
 
+				(void)Number;
+#if DAYSTAR_ENABLE_STATS
+				auto& Render = CurrentFrameStats();
+				Render = {};
+				Render.FrameNumber = Number;
+#endif
 				const auto Begin = FClock::now();
 				auto Result = S->Presentation->BeginFrame(Frame.Output);
 				const bool Resized = Result.Resized;
 				if (Result.Status == ERHIPresentStatus::Ready)
 				{
-					S->Triangle.Draw(Commands, Frame);
+					S->Mesh.Draw(Commands, Frame);
 					S->DrawCalls.fetch_add(1, std::memory_order_relaxed);
 					Result = S->Presentation->Present(Frame.Output.VSync);
 
@@ -301,6 +325,14 @@ void FWindowedEngineServices::Tick()
 						throw std::logic_error("Present returned invalid Ready status");
 				}
 				Result.Resized = Resized;
+				const uint64 TotalNs = Elapsed(Begin);
+#if DAYSTAR_ENABLE_STATS
+				Render.PresentNs = Result.PresentNanoseconds;
+				Render.WorkNs = TotalNs > Render.PresentNs ? TotalNs - Render.PresentNs : 0;
+				Render.Resized = Resized;
+				Render.Presented = Result.Status == ERHIPresentStatus::Presented;
+				S->Capture.Render.Publish(Render);
+#endif
 				S->RenderCpuNanoseconds.fetch_add(Elapsed(Begin), std::memory_order_relaxed);
 				S->PresentNanoSeconds.fetch_add(Result.PresentNanoseconds, std::memory_order_relaxed);
 				if (Result.Resized)
@@ -314,6 +346,10 @@ void FWindowedEngineServices::Tick()
 			throw std::runtime_error("Window frame submission failed");
 
 		++State->SubmittedFrames;
+#if DAYSTAR_ENABLE_STATS
+		Game.WorkNs = Elapsed(Start);
+		State->Capture.Game.Publish(Game);
+#endif
 		const uint32 Delay = State->Status.load(std::memory_order_acquire) == ERHIPresentStatus::Occluded ? 100 : State->FrameIntervalsMs;
 		State->NextFrame = FClock::now() + std::chrono::milliseconds(Delay);
 		return;
@@ -345,12 +381,22 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 	}
 	if (!StopRenderingThread())
 		return false;
+
+	State->FinalUniformStats = State->Mesh.GetStats();
 	State->OwnsRenderer = false;
 	State->Limiter.reset();
 
 	try
 	{
 		const auto Stats = GetRenderStats();
+
+#if DAYSTAR_ENABLE_STATS
+		if (State->NativeBackend && State->Capture.Game.Num() && !State->Capture.WriteCsv("Saved/Profiling")) 
+		{
+			const FLogCategoryBase ProfileLog(DTEXT("Stats"));
+			DS_LOG(ProfileLog, ELogVerbosity::Warning, DTEXT("Could not write frame statistics"));
+		}
+#endif
 
 		const FLogCategoryBase Category(DTEXT("WindowedEngine"));
 		DS_LOG(Category, ELogVerbosity::Log,

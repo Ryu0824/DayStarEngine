@@ -32,8 +32,8 @@ if(WIN32 AND DAYSTAR_BUILD_APP)
 	add_custom_target(DayStarShaderFiles
 		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:DayStar>/Shaders"
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"${PROJECT_SOURCE_DIR}/Shaders/SimpleTriangle.hlsl"
-			"$<TARGET_FILE_DIR:DayStar>/Shaders/SimpleTriangle.hlsl"
+			"${PROJECT_SOURCE_DIR}/Shaders/SimpleMesh.hlsl"
+			"$<TARGET_FILE_DIR:DayStar>/Shaders/SimpleMesh.hlsl"
 		VERBATIM
 	)
 	add_dependencies(DayStar D3D11RHI DayStarShaderFiles)
