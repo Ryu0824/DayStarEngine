@@ -94,9 +94,19 @@ FRHIGraphicsPipeline* FD3D11DynamicRHI::RHICreateGraphicsPipeline(const FRHIGrap
 		return nullptr;
 
 	D3D11_DEPTH_STENCIL_DESC Depth{};
-	Depth.DepthEnable = FALSE;
-	Depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-	Depth.DepthFunc = D3D11_COMPARISON_ALWAYS;
+	const auto& Policy = Desc.DepthStencil;
+	constexpr D3D11_COMPARISON_FUNC Compare[] = {
+		D3D11_COMPARISON_NEVER, D3D11_COMPARISON_LESS, D3D11_COMPARISON_EQUAL, D3D11_COMPARISON_LESS_EQUAL,
+		D3D11_COMPARISON_GREATER, D3D11_COMPARISON_NOT_EQUAL, D3D11_COMPARISON_GREATER_EQUAL,D3D11_COMPARISON_ALWAYS
+	};
+	const unsigned Index = static_cast<unsigned>(Policy.DepthCompare);
+	
+	if (Index >= 8 || (!Policy.DepthEnable && Policy.DepthWriteEnable))
+		throw std::invalid_argument("Invalid depth state");
+
+	Depth.DepthEnable = Policy.DepthEnable;
+	Depth.DepthWriteMask = Policy.DepthWriteEnable ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
+	Depth.DepthFunc = Compare[Index];
 	Depth.FrontFace.StencilFailOp = Depth.FrontFace.StencilDepthFailOp = Depth.FrontFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
 	Depth.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
 	Depth.BackFace = Depth.FrontFace;

@@ -38,6 +38,11 @@ struct FD3D11State
 	ComPtr<ID3D11DeviceContext> Context;
 	uint32 LiveResources = 0;
 	uint32 LiveOutputs = 0;
+	FRHIIndexBufferDesc BoundIndices{};
+	uint32 MinIndex = 0;
+	uint32 MaxIndex = 0;
+	uint64 IndexCreations = 0;
+	uint64 DepthCreations = 0;
 	uint64 BufferCreations = 0;
 	uint64 ShaderCreations = 0;
 	uint64 PipelineCreations = 0;
@@ -85,6 +90,7 @@ struct FD3D11State
 		if (Context)
 			Context->ClearState();
 
+		BoundIndices = {};
 		HasPipeline = HasVertex = FrameOpen = false;
 		BoundStride = BoundBufferSize = BoundOffset = 0;
 	}
@@ -175,6 +181,9 @@ class FD3D11DynamicRHI final : public FDynamicRHI
 {
 	FD3D11State State;
 public:
+	FRHIIndexBuffer* RHICreateIndexBuffer(FRHIIndexBufferDesc Desc, const void* Data, uint32 Bytes) override;
+	void RHISetIndexBuffer(FRHIIndexBuffer* Buffer) override;
+	void RHIDrawIndexedPrimitive(uint32 Count, uint32 First, int32 Base) override;
 	FRHIUniformBuffer* RHICreateUniformBuffer(uint32 Size) override;
 	bool RHIUpdateUniformBuffer(FRHIUniformBuffer* Buffer, const void* Data, uint32 Size) override;
 	void RHISetUniformBuffer(ERHIShaderStage Stage, uint32 Slot, FRHIUniformBuffer* Buffer) override;

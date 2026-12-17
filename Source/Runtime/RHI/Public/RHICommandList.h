@@ -11,6 +11,8 @@ public:
 	bool UpdateUniformBuffer(FRHIUniformBuffer* Buffer, const void* Data, uint32 Size);
 	void SetUniformBuffer(ERHIShaderStage Stage, uint32 Slot, FRHIUniformBuffer* Buffer);
 	void DrawPimitive(ERHIPrimitiveType Primitive, uint32 BaseVertex, uint32 PrimitiveCount, uint32 InstanceCount);
+	void SetIndexBuffer(FRHIIndexBuffer* Buffer);
+	void DrawIndexedPrimitive(uint32 Count, uint32 First, int32 Base);
 	void Flush(){}
 
 private:

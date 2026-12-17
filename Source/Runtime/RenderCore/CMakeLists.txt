@@ -1,6 +1,6 @@
 set(RENDERCORE_SOURCES
 	Private/RenderCommandQueue.cpp
-	Private/SimpleTriangleRenderer.cpp
+	Private/SimpleMeshRenderer.cpp
 	Private/RenderingThread.cpp
 	Private/RenderFrameLimiter.cpp
 	Private/RenderCommandFence.cpp

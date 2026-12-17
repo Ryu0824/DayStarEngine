@@ -52,3 +52,16 @@ void FRHICommandListImmediate::SetUniformBuffer(ERHIShaderStage Stage, uint32 Sl
 
 	GetBackend().RHISetUniformBuffer(Stage, Slot, Buffer);
 }
+
+void FRHICommandListImmediate::SetIndexBuffer(FRHIIndexBuffer* Buffer)
+{
+	if (!Buffer)
+		throw std::invalid_argument("Missing index buffer");
+
+	GetBackend().RHISetIndexBuffer(Buffer);
+}
+
+void FRHICommandListImmediate::DrawIndexedPrimitive(uint32 Count, uint32 First, int32 Base)
+{
+	GetBackend().RHIDrawIndexedPrimitive(Count, First, Base);
+}

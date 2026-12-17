@@ -1,27 +1,19 @@
-#include "SimpleTriangleRenderer.h"
+#include "Stats/Stats.h"
+#include "SimpleMeshRenderer.h"
 #include "RenderingThread.h"
 #include "Logging/LogMacros.h"
 #include <cstddef>
 #include <stdexcept>
 #include <exception>
 
-namespace
-{
-	struct FTriangleVertex
-	{
-		float Position[3];
-		float Color[4];
-	};
+#include "SimpleMeshData.h"
 
-	static_assert(sizeof(FTriangleVertex) == 7 * sizeof(float));
-}
-
-FSimpleTriangleRenderer::~FSimpleTriangleRenderer()
+FSimpleMeshRenderer::~FSimpleMeshRenderer()
 {
 	Shutdown();
 }
 
-bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFile)
+bool FSimpleMeshRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFile)
 {
 	if (!IsInRenderingThread() || Backend)
 		throw std::logic_error("Invalid triangle initialization context");
@@ -32,27 +24,26 @@ bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFi
 	{
 		VertexShader.Reset(RHI.RHICreateShader(ERHIShaderStage::Vertex, ShaderFile, "VSMain"));
 		if (!VertexShader)
-			throw std::runtime_error("Triangle vertex shader creation failed");
+			throw std::runtime_error("Mesh vertex shader creation failed");
 
 		PixelShader.Reset(RHI.RHICreateShader(ERHIShaderStage::Pixel, ShaderFile, "PSMain"));
 		if(!PixelShader)
-			throw std::runtime_error("Triangle shader creation failed");
+			throw std::runtime_error("Mesh shader creation failed");
 
-		const FTriangleVertex Data[] =
-		{
-			{ { 0.0f,0.65f,0.0f },{ 1,0,0,1 } },
-			{ { 0.65f,-0.65f,0.0f },{ 0,1,0,1 } },
-			{ { -0.65f,-0.65f,0.0f },{ 0,0,1,1 } },
-		};
-
-		Vertices.Reset(RHI.RHICreateVertexBuffer(sizeof(Data), 0, Data));
+		static constexpr auto Data = FSimpleMeshData::Cube();
+		Vertices.Reset(RHI.RHICreateVertexBuffer(sizeof(Data.Vertices), 0, Data.Vertices));
 		if (!Vertices)
-			throw std::runtime_error("Triangle vertex buffer creation failed");
+			throw std::runtime_error("Mesh vertex buffer creation failed");
+
+		Indices.Reset(RHI.RHICreateIndexBuffer({ 36,ERHIIndexFormat::UInt16 }, Data.Indices, sizeof(Data.Indices)));
+		if (!Indices)
+			throw std::runtime_error("Index buffer creation failed");
+		
 
 		const FRHIVertexElement Elements[] =
 		{
-			{ ERHIVertexSemantic::Position,ERHIVertexFormat::Float3,offsetof(FTriangleVertex,Position) },
-			{ ERHIVertexSemantic::Color,ERHIVertexFormat::Float4,offsetof(FTriangleVertex,Color) }
+			{ ERHIVertexSemantic::Position,ERHIVertexFormat::Float3,offsetof(FMeshVertex,Position) },
+			{ ERHIVertexSemantic::Color,ERHIVertexFormat::Float4,offsetof(FMeshVertex,Color) }
 		};
 
 		FRHIGraphicsPipelineDesc Desc;
@@ -60,7 +51,8 @@ bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFi
 		Desc.PixelShader = PixelShader.Get();
 		Desc.Elements = Elements;
 		Desc.ElementCount = 2;
-		Desc.VertexStride = sizeof(FTriangleVertex);
+		Desc.DepthStencil = { true,true,ERHICompareFunction::Less };
+		Desc.VertexStride = sizeof(FMeshVertex);
 		Pipeline.Reset(RHI.RHICreateGraphicsPipeline(Desc));
 
 		if (!Pipeline)
@@ -81,7 +73,7 @@ bool FSimpleTriangleRenderer::Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFi
 	}
 }
 
-void FSimpleTriangleRenderer::Draw(FRHICommandListImmediate& Commands, const FRenderFrameData& Frame)
+void FSimpleMeshRenderer::Draw(FRHICommandListImmediate& Commands, const FRenderFrameData& Frame)
 {
 	if (!IsInRenderingThread() || !Pipeline)
 		throw std::logic_error("Triangle renderer is not ready");
@@ -111,10 +103,16 @@ void FSimpleTriangleRenderer::Draw(FRHICommandListImmediate& Commands, const FRe
 
 	Commands.SetUniformBuffer(ERHIShaderStage::Vertex, 0, Uniform.Get());
 	Commands.SetVertexBuffer(Vertices.Get(), 0, 0);
-	Commands.DrawPimitive(ERHIPrimitiveType::TriangleList, 0, 1, 1);
+	Commands.SetIndexBuffer(Indices.Get());
+	const uint32 Count = Indices.Get()->GetIndexCount();
+	Commands.DrawIndexedPrimitive(Count, 0, 0);
+	DS_STAT_INC(DrawCalls);
+	DS_STAT_INC(IndexedDrawCalls);
+	DS_STAT_ADD(IndexCount, Count);
+	DS_STAT_ADD(TriangleCount, Count / 3);
 }
 
-void FSimpleTriangleRenderer::Shutdown() noexcept
+void FSimpleMeshRenderer::Shutdown() noexcept
 {
 	if (!Backend)
 		return;
@@ -126,6 +124,7 @@ void FSimpleTriangleRenderer::Shutdown() noexcept
 	Uniform.Reset();
 	Uploaded = false;
 	Pipeline.Reset();
+	Indices.Reset();
 	Vertices.Reset();
 	PixelShader.Reset();
 	VertexShader.Reset();

@@ -75,7 +75,7 @@ struct FWindowedServiceState
 	FSceneView View;
 	FFrameClock Clock;
 #if DAYSTAR_ENABLE_STATS
-	FGenericApplication Capture;
+	FFrameStatsCapture Capture;
 	uint64 LastWait = 0;
 #endif
 	uint64 MatrixNs = 0;

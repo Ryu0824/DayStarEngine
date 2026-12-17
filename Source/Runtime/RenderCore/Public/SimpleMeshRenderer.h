@@ -11,10 +11,10 @@ struct FUniformStats
 	uint64 UpdateNs = 0;
 };
 
-class RENDERCORE_API FSimpleTriangleRenderer final
+class RENDERCORE_API FSimpleMeshRenderer final
 {
 public:
-	~FSimpleTriangleRenderer();
+	~FSimpleMeshRenderer();
 	bool Initialize(FDynamicRHI& RHI, const DCHAR* ShaderFile);
 	void Draw(FRHICommandListImmediate& Commands, const FRenderFrameData& Frame);
 	FUniformStats GetStats() const noexcept
@@ -30,6 +30,7 @@ private:
 	TRHIResourceRef<FRHIUniformBuffer> Uniform;
 	FDynamicRHI* Backend = nullptr;
 	TRHIResourceRef<FRHIVertexBuffer> Vertices;
+	TRHIResourceRef<FRHIIndexBuffer> Indices;
 	TRHIResourceRef<FRHIShader> VertexShader;
 	TRHIResourceRef<FRHIShader> PixelShader;
 	TRHIResourceRef<FRHIGraphicsPipeline> Pipeline;

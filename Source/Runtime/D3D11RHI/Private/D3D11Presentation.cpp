@@ -1,3 +1,4 @@
+#include "Stats/Stats.h"
 #include "D3D11RHIPrivate.h"
 
 class FD3D11Presentation final : public IRHIPresentation
@@ -5,6 +6,7 @@ class FD3D11Presentation final : public IRHIPresentation
 	FD3D11State& State;
 	ComPtr<IDXGISwapChain1> SwapChain;
 	ComPtr<ID3D11RenderTargetView> Target;
+	ComPtr<ID3D11DepthStencilView> Depth;
 
 	uint32 Width = 0;
 	uint32 Height = 0;
@@ -13,8 +15,27 @@ class FD3D11Presentation final : public IRHIPresentation
 	bool CreateTarget()
 	{
 		ComPtr<ID3D11Texture2D> Buffer;
-		return State.Check(SwapChain->GetBuffer(0, IID_PPV_ARGS(Buffer.GetAddressOf())), DTEXT("GetBuffer")) &&
-			State.Check(State.Device->CreateRenderTargetView(Buffer.Get(), nullptr, Target.ReleaseAndGetAddressOf()), DTEXT("CreateRTV"));
+		if (!(State.Check(SwapChain->GetBuffer(0, IID_PPV_ARGS(Buffer.GetAddressOf())), DTEXT("GetBuffer")) &&
+			State.Check(State.Device->CreateRenderTargetView(Buffer.Get(), nullptr, Target.ReleaseAndGetAddressOf()), DTEXT("CreateRTV"))))
+			return false;
+
+		D3D11_TEXTURE2D_DESC Color{};
+		Buffer->GetDesc(&Color);
+		D3D11_TEXTURE2D_DESC Spec{};
+		Spec.Width = Color.Width;
+		Spec.Height = Color.Height;
+		Spec.SampleDesc = Color.SampleDesc;
+		Spec.ArraySize = Spec.MipLevels = 1;
+		Spec.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		Spec.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+		ComPtr<ID3D11Texture2D> Texture;
+		if (!State.Check(State.Device->CreateTexture2D(&Spec, nullptr, Texture.GetAddressOf()), DTEXT("CreateDepth")) ||
+			!State.Check(State.Device->CreateDepthStencilView(Texture.Get(), nullptr, Depth.ReleaseAndGetAddressOf()), DTEXT("CreateDSV")))
+			return false;
+
+		++State.DepthCreations;
+		DS_STAT_INC(DepthBufferCreates);
+		return true;
 	}
 
 public:
@@ -91,6 +112,7 @@ public:
 		if (Frame.Width != Width || Frame.Height != Height)
 		{
 			State.Context->OMSetRenderTargets(0, nullptr, nullptr);
+			Depth.Reset();
 			Target.Reset();
 
 			if (!State.Check(SwapChain->ResizeBuffers(0, Frame.Width, Frame.Height, DXGI_FORMAT_UNKNOWN, 0), DTEXT("ResizeBuffers")))
@@ -123,6 +145,7 @@ public:
 
 		ID3D11RenderTargetView* View = Target.Get();
 		State.Context->OMSetRenderTargets(1, &View, nullptr);
+		State.Context->ClearDepthStencilView(Depth.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 		State.Context->ClearRenderTargetView(View, Frame.ClearColor);
 		State.FrameOpen = true;
 
@@ -158,6 +181,7 @@ public:
 		if (!State.OnOwner())
 			std::terminate();
 		State.ClearBindings();
+		Depth.Reset();
 		Target.Reset();
 		SwapChain.Reset();
 		Width = Height = 0;

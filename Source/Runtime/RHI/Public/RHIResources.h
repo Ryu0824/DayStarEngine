@@ -104,6 +104,61 @@ struct FRHIVertexElement
 	uint32 Offset;
 };
 
+enum class ERHIIndexFormat : uint8
+{
+	UInt16,
+	UInt32
+};
+
+struct FRHIIndexBufferDesc
+{
+	uint32 IndexCount = 0;
+	ERHIIndexFormat Format = ERHIIndexFormat::UInt16;
+
+	constexpr uint32 Stride() const noexcept
+	{
+		return Format == ERHIIndexFormat::UInt16 ? 2u : Format == ERHIIndexFormat::UInt32 ? 4u : 0u;
+	}
+
+	constexpr bool Valid(uint32 Bytes) const noexcept
+	{
+		return IndexCount && Stride() && uint64(IndexCount) * Stride() == Bytes;
+	}
+
+	constexpr bool Contains(uint32 First, uint32 Count) const noexcept
+	{
+		return Count && First <= IndexCount && Count <= IndexCount - First;
+	}
+};
+
+class RHI_API FRHIIndexBuffer : public FRHIResource
+{
+	FRHIIndexBufferDesc Desc;
+public:
+	explicit FRHIIndexBuffer(FRHIIndexBufferDesc In) : Desc(In) {}
+	uint32 GetIndexCount() const noexcept { return Desc.IndexCount; }
+	ERHIIndexFormat GetFormat() const noexcept { return Desc.Format; }
+};
+
+enum class ERHICompareFunction :uint8
+{
+	Never,
+	Less,
+	Equal,
+	LessEqual,
+	Greater,
+	NotEqual,
+	GreaterEqual,
+	Always
+};
+
+struct FRHIDepthStencilStateDesc
+{
+	bool DepthEnable = false;
+	bool DepthWriteEnable = false;
+	ERHICompareFunction DepthCompare = ERHICompareFunction::Less;
+};
+
 struct FRHIGraphicsPipelineDesc
 {
 	FRHIShader* VertexShader = nullptr;
@@ -112,6 +167,7 @@ struct FRHIGraphicsPipelineDesc
 	uint32 ElementCount = 0;
 	uint32 VertexStride = 0;
 	ERHIPrimitiveType PrimitiveType = ERHIPrimitiveType::TriangleList;
+	FRHIDepthStencilStateDesc DepthStencil{};
 };
 
 class RHI_API FRHIGraphicsPipeline : public FRHIResource

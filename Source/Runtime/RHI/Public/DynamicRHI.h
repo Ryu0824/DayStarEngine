@@ -12,6 +12,9 @@ public:
 	virtual IRHIPresentation* RHICreatePresentation(const FRHIOutputDesc&) = 0;
 	virtual void RHIDestroyPresentation(IRHIPresentation*) noexcept = 0;
 
+	virtual FRHIIndexBuffer* RHICreateIndexBuffer(FRHIIndexBufferDesc Desc, const void* Data, uint32 Bytes) = 0;
+	virtual void RHISetIndexBuffer(FRHIIndexBuffer* Buffer) = 0;
+	virtual void RHIDrawIndexedPrimitive(uint32 Count, uint32 First, int32 Base) = 0;
 	virtual FRHIVertexBuffer* RHICreateVertexBuffer(uint32 Size, uint32 Usage, const void* CreateData) = 0;
 	virtual FRHIShader* RHICreateShader(ERHIShaderStage Stage, const DCHAR* File, const char* Entry) = 0;
 	virtual FRHIGraphicsPipeline* RHICreateGraphicsPipeline(const FRHIGraphicsPipelineDesc&) = 0;

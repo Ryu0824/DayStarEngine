@@ -18,7 +18,7 @@ struct FRenderFrameData
 	uint64 Revision = 0;
 };
 
-class FTriangleView
+class FSceneView
 {
 	FMatrix View = FMatrix::MakeLookAt({ 0,0,-200 }, { 0,0,0 }, { 0,1,0 });
 	FMatrix Projection{};
@@ -73,7 +73,7 @@ public:
 			{
 				LastTime = Time.TotalSeconds;
 				const float Angle = float(std::fmod(LastTime, 8.0)) * FMath::Pi / 4;
-				World = FMatrix::MakeScale({ 100,100,100 }) * FMatrix::MakeRotationZ(Angle);
+				World = FMatrix::MakeScale({ 100,100,100 }) * FMatrix::MakeRotationX(Angle * 2) * FMatrix::MakeRotationZ(Angle);
 			}
 			Cached.Transform.WorldViewProjection = World * ViewProjection;
 			++Cached.Revision;
@@ -83,3 +83,5 @@ public:
 		return Cached;
 	}
 };
+
+using FTriangleView = FSceneView;
