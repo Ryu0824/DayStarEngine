@@ -124,7 +124,7 @@ FRHIIndexBuffer* FD3D11DynamicRHI::RHICreateIndexBuffer(FRHIIndexBufferDesc Desc
 	D3D11_BUFFER_DESC Spec{};
 	Spec.ByteWidth = Bytes;
 	Spec.Usage = D3D11_USAGE_IMMUTABLE;
-	Spec.ByteWidth = D3D11_BIND_INDEX_BUFFER;
+	Spec.BindFlags = D3D11_BIND_INDEX_BUFFER;
 	
 	D3D11_SUBRESOURCE_DATA Initial{};
 	Initial.pSysMem = Data;
