@@ -1,4 +1,6 @@
 #include "Stats/Stats.h"
+#include "HAL/PlatformProcess.h"
+#include <string_view>
 #include "WindowedEngineServices.h"
 #include "PlatformApplication.h"
 #include "Modules/ModuleManager.h"
@@ -17,6 +19,43 @@
 namespace
 {
 	using FClock = std::chrono::steady_clock;
+	enum class EFrameWaitPolicy
+	{
+		Polling,
+		EventDriven
+	};
+
+	bool ParseFrameWait(const DCHAR* Args, EFrameWaitPolicy& Policy)
+	{
+		using FView = std::basic_string_view<DCHAR>;
+		FView Text(Args ? Args : DTEXT(""));
+		bool Found = false;
+		while (!Text.empty())
+		{
+			const auto First = Text.find_first_not_of(DTEXT(" \t\r\n"));
+			if (First == FView::npos)
+				break;
+			Text.remove_prefix(First);
+			const auto Token = Text.substr(0, Text.find_first_of(DTEXT(" \t\r\n")));
+			Text.remove_prefix(Token.size());
+			if (!Token.starts_with(DTEXT("-FrameWait=")))
+				continue;
+
+			if (Found)
+				return false;
+
+			Found = true;
+
+			if (Token == DTEXT("-FrameWait=Event"))
+				Policy = EFrameWaitPolicy::EventDriven;
+			else if (Token == DTEXT("-FrameWait=Polling"))
+				Policy = EFrameWaitPolicy::Polling;
+			else
+				return false;
+		}
+		return true;
+	}
+
 	uint64 Elapsed(FClock::time_point Start)
 	{
 		return static_cast<uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(FClock::now() - Start).count());
@@ -66,6 +105,12 @@ struct FWindowedServiceState
 	TSharedPtr<FGenericWindow> Window;
 	TSharedPtr<FWindowMessageHandler> Handler;
 	std::unique_ptr<FRenderFrameLimiter> Limiter;
+	std::shared_ptr<FPlatformEvent> ExitSignal;
+	EFrameWaitPolicy Policy = EFrameWaitPolicy::Polling;
+	bool UsesEvents() const noexcept
+	{
+		return Policy == EFrameWaitPolicy::EventDriven;
+	}
 	FClock::time_point NextFrame{};
 	uint32 FrameIntervalsMs = 0;
 	bool OwnsRenderer = false, NativeBackend = false, OwnsModule = false;
@@ -141,8 +186,15 @@ FWindowRenderStats FWindowedEngineServices::GetRenderStats() const noexcept
 	State->FinalUniformStats.UpdateNs, State->MatrixNs };
 }
 
-bool FWindowedEngineServices::Prepare(const DCHAR*)
+bool FWindowedEngineServices::Prepare(const DCHAR* Args)
 {
+	if (!ParseFrameWait(Args, State->Policy))
+	{
+		const FLogCategoryBase Log(DTEXT("FrameWait"));
+		DS_LOG(Log, ELogVerbosity::Error, DTEXT("Expected one -FrameWait=Event or -FrameWait=Polling"));
+		return false;
+	}
+
 	auto& Modules = FModuleManager::Get();
 	if (!State->Application)
 		State->Application = CreatePlatformApplication();
@@ -186,6 +238,15 @@ bool FWindowedEngineServices::Initialize()
 
 bool FWindowedEngineServices::StartRenderer()
 {
+	std::shared_ptr<FPlatformEvent> Completion;
+	if (State->UsesEvents())
+	{
+		State->ExitSignal = GetEngineExitEvent();
+		Completion = FPlatformProcess::CreateSynchEvent(EEventResetMode::AutoReset);
+		if (!Completion || !State->ExitSignal)
+			return false;
+	}
+
 	State->Limiter = std::make_unique<FRenderFrameLimiter>(2);
 	State->Ready.store(false);
 	State->Status.store(ERHIPresentStatus::Presented);
@@ -248,11 +309,18 @@ void FWindowedEngineServices::Tick()
 {
 #if DAYSTAR_ENABLE_STATS
 	FFrameStatsRow Pending{};
+	Pending.EventDriven = State->UsesEvents();
 #endif
 	for (;;)
 	{
+#if DAYSTAR_ENABLE_STATS
+		const auto PumpStart = FClock::now();
+#endif
 		State->Application->PumpMessages(0.0f);
 
+#if DAYSTAR_ENABLE_STATS
+		Pending.PumpMessagesNs += Elapsed(PumpStart);
+#endif
 		if (State->Application->HasFailed())
 			throw std::runtime_error("Application message wait failed");
 
@@ -283,11 +351,53 @@ void FWindowedEngineServices::Tick()
 
 		if (Admission == EFrameAdmission::WouldBlock)
 		{
-			const auto Begin = FClock::now();
-			State->Application->WaitForEvents(1);
-			const uint64 WaitNs = Elapsed(Begin);
+			FApplicationWaitResult Wake{};
+			const uint64 Begin = FPlatformTime::Nanoseconds();
+			if (State->UsesEvents())
+			{
+				FPlatformEvent* Signals[] = { State->ExitSignal.get(),State->Limiter->GetCompletionEvent() };
+				Wake = State->Application->WaitForEventsOrSignals(Signals, 2, 250);
+			}
+			else
+			{
+				State->Application->WaitForEvents(1);
+			}
+			const uint64 End = FPlatformTime::Nanoseconds();
+			const uint64 WaitNs = End - Begin;
+			if (State->UsesEvents())
+			{
+				if (Wake.Reason == EApplicationWake::Failed ||
+					(Wake.Reason == EApplicationWake::Signal && Wake.Index > 1))
+					throw std::runtime_error("Frame event wait failed");
+
+				if (Wake.Reason == EApplicationWake::Timeout)
+				{
+					const FLogCategoryBase Log(DTEXT("FrameWait"));
+					DS_LOG(Log, ELogVerbosity::Warning, DTEXT("250ms frame wait timeout; rechecking fences"));
+				}
+			}
 			State->AdmissionWaitNanoseconds += WaitNs;
 #if DAYSTAR_ENABLE_STATS
+			const bool RenderWake = Wake.Reason == EApplicationWake::Signal && Wake.Index == 1;
+			if (RenderWake)
+				++Pending.EventWakeCount;
+			if (Wake.Reason == EApplicationWake::Message)
+				++Pending.MessageWakeCount;
+			if (Wake.Reason == EApplicationWake::Timeout)
+				++Pending.TimeoutWakeCount;
+
+			if (!Pending.WakeSample && (RenderWake || !State->UsesEvents()))
+			{
+				uint64 Frame = 0;
+				const uint64 Stamp = State->Limiter->OldestCompletionTime(Frame);
+				if (Frame && Stamp >= Begin && Stamp <= End)
+				{
+					Pending.FenceFrame = Frame;
+					Pending.FenceCompletionNs = Stamp;
+					Pending.WakeLatencyNs = End - Stamp;
+					Pending.WakeSample = true;
+				}
+			}
 			++Pending.WouldBlockCount;
 			++Pending.WaitCallCount;
 			Pending.AdmissionWaitNs += WaitNs;
@@ -362,7 +472,7 @@ void FWindowedEngineServices::Tick()
 				S->Status.store(Result.Status, std::memory_order_release);
 				if (Result.Status == ERHIPresentStatus::Fatal)
 					throw std::runtime_error("RHI frame failed");
-			}) || !State->Limiter->EndFrame())
+			}) || !State->Limiter->EndFrame(Time.FrameNumber))
 			throw std::runtime_error("Window frame submission failed");
 
 		++State->SubmittedFrames;
@@ -423,8 +533,8 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 			const bool Complete = Pairs == Stats.SubmittedFrames && !!State->Capture.Render.Lost()
 				&& !State->Capture.Game.Lost() && Pairs == State->Capture.Render.Num();
 			DS_LOG(ProfileLog, ELogVerbosity::Log, 
-				DTEXT("M12.1-A polling: paris = %u capturedUploadBytes=%llu complete=%u"),
-				Pairs, static_cast<unsigned long long>(MatchedBytes),static_cast<unsigned>(Complete));
+				DTEXT("M12.1-B %s: pairs=%u captureUploadBytes=%llu complete=%u"),
+				State->UsesEvents() ? DTEXT("Event") : DTEXT("Polling"),Pairs, static_cast<unsigned long long>(MatchedBytes), static_cast<unsigned>(Complete));
 			if (Complete && MatchedBytes != Stats.UniformBufferUploadBytes)
 			{
 				DS_LOG(ProfileLog, ELogVerbosity::Warning, DTEXT("Frame and uniform upload counters disagree"));
@@ -487,6 +597,7 @@ void FWindowedEngineServices::ShutdownInitialized() noexcept
 
 void FWindowedEngineServices::ReleasePrepared() noexcept
 {
+	State->ExitSignal.reset();
 	State->Application.Reset();
 	if (State->OwnsModule)
 	{

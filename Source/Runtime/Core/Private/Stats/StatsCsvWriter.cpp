@@ -26,10 +26,12 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 
 		Frames << "frame,steady,presented,resized,resumed,gameNs,admissionWaitNs,renderNs,presentNs,"
 			"drawCalls,indexedDrawCalls,indices,triangles,uploadBytes,bufferCreates,depthCreates,"
-			"matrixNs,meshDrawNs,profiling,frameIntervalNs,wouldBlockCount,waitCallCount,maxSingleWaitNs,framesInFlight\n";
+			"matrixNs,meshDrawNs,profiling,frameIntervalNs,wouldBlockCount,waitCallCount,maxSingleWaitNs,framesInFlight,"
+			"waitPolicy,eventWakeCount,messageWakeCount,timeoutWakeCount,pumpMessagesNs,fenceCompletionsNs,wakeSample,wakeLatencyNs\n";
 
 		std::vector<uint64> GameTimes, RenderTimes, Presents, Waits;
 		std::vector<uint64> Intervals, Blocks, Calls, Peaks, Depths, Uploads;
+		std::vector<uint64> Events, Messages, Timeouts, Pumps, Latencies;
 #if DAYSTAR_ENABLE_PROFILING
 		std::vector<uint64> Matrices, Draws;
 #endif
@@ -43,7 +45,11 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 					<< R.TriangleCount << ',' << R.UploadBytes << ',' << R.BufferCreates << ','
 					<< R.DepthBufferCreates << ',' << G.MatrixNs << ',' << R.MeshDrawNs << ','
 					<< DAYSTAR_ENABLE_PROFILING << ',' << G.FrameIntervalNs << ',' << G.WouldBlockCount
-					<< ',' << G.WaitCallCount << ',' << G.MaxSingleWaitNs << ',' << G.FramesInFlight << '\n';
+					<< ',' << G.WaitCallCount << ',' << G.MaxSingleWaitNs << ',' << G.FramesInFlight
+					<< ',' << (G.EventDriven ? "Event" : "Polling") << ',' << G.EventWakeCount
+					<< ',' << G.MessageWakeCount << ',' << G.TimeoutWakeCount << ',' << G.PumpMessagesNs
+					<< ',' << G.FenceFrame << ',' << G.FenceCompletionNs << ',' << G.WakeSample
+					<< ',' << G.WakeLatencyNs << '\n';
 	
 				if (!Steady)
 					return;
@@ -58,6 +64,12 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 				Peaks.push_back(G.MaxSingleWaitNs);
 				Depths.push_back(G.FramesInFlight);
 				Uploads.push_back(R.UploadBytes);
+				Events.push_back(G.EventWakeCount);
+				Messages.push_back(G.MessageWakeCount);
+				Timeouts.push_back(G.TimeoutWakeCount);
+				Pumps.push_back(G.PumpMessagesNs);
+				if (G.WakeSample)
+					Latencies.push_back(G.WakeLatencyNs);
 #if DAYSTAR_ENABLE_PROFILING
 				Matrices.push_back(G.MatrixNs);
 				Draws.push_back(R.MeshDrawNs);
@@ -98,6 +110,11 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 		Emit("maxSingleWaitNs", Peaks);
 		Emit("framesInFlight", Depths);
 		Emit("uploadBytes", Uploads);
+		Emit("eventWakeCount", Events);
+		Emit("messageWakeCount", Messages);
+		Emit("timeoutWakeCount", Timeouts);
+		Emit("pumpMessagesNs", Pumps);
+		Emit("wakeLatencyNs", Latencies);
 
 #if DAYSTAR_ENABLE_PROFILING
 		Emit("matrixNs", Matrices);

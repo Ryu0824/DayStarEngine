@@ -277,6 +277,27 @@
         "StatsTests",
         "StatsDisabledTests"
       ]
+    },
+    {
+      "name": "windows-debug-framewait",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests",
+        "TransformTests",
+        "ScalarTransformTests",
+        "UniformBufferTests",
+        "IndexedTests",
+        "StatsTests",
+        "StatsDisabledTests",
+        "FrameWaitTests",
+        "WindowsWaitTests"
+      ]
     }
   ],
   "testPresets": [
@@ -397,6 +418,15 @@
       "filter": {
         "include": {
           "label": "^(IndexedTests|StatsTests|TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-framewait",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(FrameWaitTests|IndexedTests|StatsTests|TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
         }
       }
     }

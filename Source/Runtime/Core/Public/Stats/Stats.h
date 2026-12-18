@@ -19,6 +19,9 @@ struct FFrameStatsRow
 	uint64 MatrixNs = 0, MeshDrawNs = 0;
 	uint64 FrameIntervalNs = 0, MaxSingleWaitNs = 0;
 	uint32 WouldBlockCount = 0, WaitCallCount = 0, FramesInFlight = 0;
+	uint64 PumpMessagesNs = 0, FenceFrame = 0, FenceCompletionNs = 0, WakeLatencyNs = 0;
+	uint32 EventWakeCount = 0, MessageWakeCount = 0, TimeoutWakeCount = 0;
+	bool EventDriven = false, WakeSample = false;
 	bool Resized = false, Presented = false, Resumed = false;
 };
 

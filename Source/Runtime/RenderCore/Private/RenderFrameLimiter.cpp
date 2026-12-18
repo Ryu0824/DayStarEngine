@@ -3,7 +3,12 @@
 #include <stdexcept>
 
 FRenderFrameLimiter::FRenderFrameLimiter(uint32 InMaxFrames)
-	:MaxFrames(InMaxFrames), Owner(std::this_thread::get_id())
+	:FRenderFrameLimiter(InMaxFrames, {})
+{
+}
+
+FRenderFrameLimiter::FRenderFrameLimiter(uint32 InMaxFrames, std::shared_ptr<FPlatformEvent> Signal)
+	:Completion(std::move(Signal)), MaxFrames(InMaxFrames), Owner(std::this_thread::get_id())
 {
 	if (!MaxFrames)
 		throw std::invalid_argument("MaxFrames must be positive");
@@ -82,14 +87,24 @@ bool FRenderFrameLimiter::BeginFrame() noexcept
 	}
 }
 
+uint64 FRenderFrameLimiter::OldestCompletionEvent(uint64& FrameNumber) const noexcept
+{
+	return IsOwner() && !Frames.empty() ? Frames.front()->CompletionTime(FrameNumber) : 0;
+}
+
 bool FRenderFrameLimiter::EndFrame() noexcept
+{
+	return EndFrame(0);
+}
+
+bool FRenderFrameLimiter::EndFrame(uint64 FrameNumber) noexcept
 {
 	if (!IsOwner() || !FrameOpen || Failed)
 		return false;
 
 	FrameOpen = false;
 
-	if (!Frames.back()->BeginFence())
+	if (!Frames.back()->BeginFence(Completion, FrameNumber))
 	{
 		Failed = true;
 		return false;

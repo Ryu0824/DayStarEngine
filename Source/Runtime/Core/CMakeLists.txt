@@ -20,7 +20,7 @@ set(CORE_SOURCES
 )
 
 if(WIN32)
-	list(APPEND CORE_SOURCES Private/HAL/Windows/WindowsPlatformMemory.cpp)
+	list(APPEND CORE_SOURCES Private/HAL/Windows/WindowsEvent.cpp Private/HAL/Windows/WindowsPlatformMemory.cpp)
 else()
 	message(FATAL_ERROR "Core Currently requires Windows x64. Other Operating system memory allocation system is not existed")
 endif()
