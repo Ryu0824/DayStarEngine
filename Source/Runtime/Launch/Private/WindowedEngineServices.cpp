@@ -76,7 +76,7 @@ struct FWindowedServiceState
 	FFrameClock Clock;
 #if DAYSTAR_ENABLE_STATS
 	FFrameStatsCapture Capture;
-	uint64 LastWait = 0;
+	FClock::time_point PreviousAdmission{};
 #endif
 	uint64 MatrixNs = 0;
 	FUniformStats FinalUniformStats{};
@@ -286,7 +286,7 @@ void FWindowedEngineServices::Tick()
 			const auto Begin = FClock::now();
 			State->Application->WaitForEvents(1);
 			const uint64 WaitNs = Elapsed(Begin);
-			State->AdmissionWaitNanoseconds += Elapsed(Begin);
+			State->AdmissionWaitNanoseconds += WaitNs;
 #if DAYSTAR_ENABLE_STATS
 			++Pending.WouldBlockCount;
 			++Pending.WaitCallCount;
@@ -306,8 +306,10 @@ void FWindowedEngineServices::Tick()
 		Game = Pending;
 		Game.FrameNumber = Time.FrameNumber;
 		Game.Resumed = Time.FrameNumber > 1 && Time.DeltaSeconds == 0;
-		Game.AdmissionWaitNs = State->AdmissionWaitNanoseconds - State->LastWait;
-		State->LastWait = State->AdmissionWaitNanoseconds;
+		if (Time.FrameNumber > 1 && !Game.Resumed)
+			Game.FrameIntervalNs = static_cast<uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+				Now - State->PreviousAdmission).count());
+		State->PreviousAdmission = Now;
 #endif
 
 		const auto Start = FClock::now();
