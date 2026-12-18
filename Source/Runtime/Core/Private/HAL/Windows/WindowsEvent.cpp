@@ -17,7 +17,7 @@ namespace
 		catch(...){}
 	}
 
-	class FWindowsEvent final : public FPlatformMisc
+	class FWindowsEvent final : public FPlatformEvent
 	{
 		HANDLE Handle;
 		void* NativeWaitHandle() const noexcept override
@@ -71,7 +71,7 @@ namespace
 	};
 }
 
-std::shared_ptr<FPlatformEvent> FPlatformProcess::CreateSynchEvent(EEventResetMode Mode)
+std::shared_ptr<FPlatformEvent> FPlatformProcess::CreateSynchEvent(EEventResetMode Mode) noexcept
 {
 	try
 	{

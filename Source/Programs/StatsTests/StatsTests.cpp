@@ -55,6 +55,9 @@ int main()
             Row.MaxSingleWaitNs = 60;
             Row.FramesInFlight = 2;
             Row.UploadBytes = 64;
+            Row.EventDriven = true;
+            Row.WakeSample = N == 4;
+            Row.WakeLatencyNs = N == 4 ? 17 : 0;
             Row.Resized = N == 6;
             Capture.Game.Publish(Row);
             Capture.Render.Publish(Row);
@@ -65,20 +68,21 @@ int main()
         REQUIRE(std::getline(Summary, Line) && Line.starts_with("metric,count,"));
         REQUIRE(std::getline(Summary, Line));
         REQUIRE(Line == "gameNs,2,40,45,45,50,50,50,0,0,2");
-        bool Peak = false, Upload = false, Mesh = false, Matrix = false;
+        bool Latency = false, Peak = false, Upload = false, Mesh = false, Matrix = false;
         while (std::getline(Summary, Line))
         {
+            Latency |= Line.starts_with("wakeLatencyNs,1,17,17,17,");
             Peak |= Line == "maxSingleWaitNs,2,60,60,60,60,60,60,0,0,2";
             Upload |= Line.starts_with("uploadBytes,2,64,64,64,");
             Mesh |= Line.starts_with("meshDrawNs,");
             Matrix |= Line.starts_with("matrixNs,");
         }
-        REQUIRE(Peak && Upload && Mesh == bool(DAYSTAR_ENABLE_PROFILING) && Matrix == Mesh);
+        REQUIRE(Latency && Peak && Upload && Mesh == bool(DAYSTAR_ENABLE_PROFILING) && Matrix == Mesh);
         Summary.close();
         std::ifstream Frames("StatsTestsOutput/FrameStats.csv");
         REQUIRE(std::getline(Frames, Line) && Line.find("admissionWaitNs") != std::string::npos);
         REQUIRE(std::getline(Frames, Line) && std::getline(Frames, Line));
-        REQUIRE(Line.ends_with(",120,2,2,60,2"));
+        REQUIRE(Line.find(",120,2,2,60,2,Event,") != std::string::npos);
         Frames.close();
         std::remove("StatsTestsOutput/FrameStats.csv");
         std::remove("StatsTestsOutput/FrameStats.summary.csv");

@@ -7,6 +7,7 @@
 struct CORE_API FPlatformProcess
 {
 	static std::shared_ptr<FPlatformEvent> CreateSynchEvent(EEventResetMode Mode) noexcept;
+
 	static void* GetDllHandle(const DCHAR* Filename);
 
 	static void FreeDllHandle(void* DllHandle);

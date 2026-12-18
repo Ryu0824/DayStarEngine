@@ -28,7 +28,7 @@ namespace
 	bool ParseFrameWait(const DCHAR* Args, EFrameWaitPolicy& Policy)
 	{
 		using FView = std::basic_string_view<DCHAR>;
-		FView Text(Args ? Args : DTEXT(""));
+		FView Text(DTEXT("-FrameWait=Event"));
 		bool Found = false;
 		while (!Text.empty())
 		{
@@ -247,7 +247,7 @@ bool FWindowedEngineServices::StartRenderer()
 			return false;
 	}
 
-	State->Limiter = std::make_unique<FRenderFrameLimiter>(2);
+	State->Limiter = std::make_unique<FRenderFrameLimiter>(2, std::move(Completion));
 	State->Ready.store(false);
 	State->Status.store(ERHIPresentStatus::Presented);
 	if (!StartRenderingThreadWithFinalizer(&FWindowedServiceState::Finalize, State.get()))
@@ -389,7 +389,7 @@ void FWindowedEngineServices::Tick()
 			if (!Pending.WakeSample && (RenderWake || !State->UsesEvents()))
 			{
 				uint64 Frame = 0;
-				const uint64 Stamp = State->Limiter->OldestCompletionTime(Frame);
+				const uint64 Stamp = State->Limiter->OldestCompletionEvent(Frame);
 				if (Frame && Stamp >= Begin && Stamp <= End)
 				{
 					Pending.FenceFrame = Frame;
@@ -428,7 +428,7 @@ void FWindowedEngineServices::Tick()
 			return State->View.Build(State->Handler->Width, State->Handler->Height, Time);
 			}();
 		State->MatrixNs += Elapsed(Start);
-		
+
 		auto* S = State.get();
 
 		if (!FEnqueueCommandHelper<FWindowFrameTag>()([S, Frame, Number = Time.FrameNumber](FRHICommandListImmediate& Commands)
@@ -521,7 +521,7 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 		const auto Stats = GetRenderStats();
 
 #if DAYSTAR_ENABLE_STATS
-		if (State->NativeBackend && State->Capture.Game.Num()) 
+		if (State->NativeBackend && State->Capture.Game.Num())
 		{
 			uint64 MatchedBytes = 0;
 			const uint32 Pairs = State->Capture.VisitPairs([&](const auto&, const auto& Row)
@@ -532,9 +532,9 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 			const FLogCategoryBase ProfileLog(DTEXT("Stats"));
 			const bool Complete = Pairs == Stats.SubmittedFrames && !!State->Capture.Render.Lost()
 				&& !State->Capture.Game.Lost() && Pairs == State->Capture.Render.Num();
-			DS_LOG(ProfileLog, ELogVerbosity::Log, 
+			DS_LOG(ProfileLog, ELogVerbosity::Log,
 				DTEXT("M12.1-B %s: pairs=%u captureUploadBytes=%llu complete=%u"),
-				State->UsesEvents() ? DTEXT("Event") : DTEXT("Polling"),Pairs, static_cast<unsigned long long>(MatchedBytes), static_cast<unsigned>(Complete));
+				State->UsesEvents() ? DTEXT("Event") : DTEXT("Polling"), Pairs, static_cast<unsigned long long>(MatchedBytes), static_cast<unsigned>(Complete));
 			if (Complete && MatchedBytes != Stats.UniformBufferUploadBytes)
 			{
 				DS_LOG(ProfileLog, ELogVerbosity::Warning, DTEXT("Frame and uniform upload counters disagree"));
@@ -558,9 +558,9 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 		const FLogCategoryBase TransformLog(DTEXT("Transforms"));
 		DS_LOG(TransformLog, ELogVerbosity::Log,
 			DTEXT("UniformCreates=%llu UniformUpdates=%llu uploadBytes=%llu updateNs=%llu matrixNs=%llu"),
-			static_cast<unsigned long long>(Stats.UniformBufferCreations), 
+			static_cast<unsigned long long>(Stats.UniformBufferCreations),
 			static_cast<unsigned long long>(Stats.UniformBufferUpdates),
-			static_cast<unsigned long long>(Stats.UniformBufferUploadBytes), 
+			static_cast<unsigned long long>(Stats.UniformBufferUploadBytes),
 			static_cast<unsigned long long>(Stats.UniformBufferUpdateNanoseconds),
 			static_cast<unsigned long long>(Stats.MatrixCalculationNanoseconds));
 	}
