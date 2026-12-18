@@ -12,6 +12,7 @@
 // Headless contract double. No graphics API and no files are required.
 struct FTestState
 {
+    FRHIIndexBufferDesc BoundIndices{};
     bool FailUpload = false, BoundUniform = false;
     uint32 Uploads = 0;
     float Matrix[16]{};
@@ -115,6 +116,9 @@ public:
         if (!Desc.VertexShader || !Desc.PixelShader || Desc.ElementCount != 2 || Desc.VertexStride != 28 ||
             Desc.Elements[0].Offset != 0 || Desc.Elements[1].Offset != 12)
             throw std::invalid_argument("Bad triangle vertex layout");
+        if (!Desc.DepthStencil.DepthEnable || !Desc.DepthStencil.DepthWriteEnable ||
+            Desc.DepthStencil.DepthCompare != ERHICompareFunction::Less)
+            throw std::logic_error("Invalid cube depth policy");
         ++State.PipelineCreations;
         return new TFakeResource<FRHIGraphicsPipeline>(State, "pipeline.destroy", Desc);
     }
@@ -139,6 +143,7 @@ public:
     void RHISetGraphicsPipeline(FRHIGraphicsPipeline* Pipeline) override
     {
         State.CheckThread(); if (!Pipeline) throw std::invalid_argument("Missing pipeline");
+        State.BoundIndices = {};
         State.BoundUniform = false; State.PipelineBound = true; State.VertexBound = false; State.Events.emplace_back("pipeline");
     }
     void RHISetViewPort(float X, float Y, float Z, float MaxX, float MaxY, float MaxZ) override
@@ -151,9 +156,32 @@ public:
     void RHISetVertexBuffer(FRHIVertexBuffer* Buffer, uint32 Stream, uint32 Offset) override
     {
         State.CheckThread();
-        if (!State.PipelineBound || !Buffer || Buffer->GetSize() != 84 || Stream || Offset)
+        if (!State.PipelineBound || !Buffer || Buffer->GetSize() != 24 * 28 || Stream || Offset)
             throw std::invalid_argument("Bad triangle binding");
         State.VertexBound = true; State.Events.emplace_back("vertices");
+    }
+    FRHIIndexBuffer* RHICreateIndexBuffer(FRHIIndexBufferDesc Desc, const void* Data, uint32 Bytes) override
+    {
+        if (!State.CanCreate()) return nullptr;
+        if (!Data || !Desc.Valid(Bytes)) throw std::invalid_argument("Bad indices");
+        return new TFakeResource<FRHIIndexBuffer>(State, "index.destroy", Desc);
+    }
+    void RHISetIndexBuffer(FRHIIndexBuffer* Buffer) override
+    {
+        State.CheckThread();
+        if (!Buffer || !State.PipelineBound) throw std::logic_error("Bad index binding");
+        State.BoundIndices = {Buffer->GetIndexCount(), Buffer->GetFormat()};
+        State.Events.emplace_back("indices");
+    }
+    void RHIDrawIndexedPrimitive(uint32 Count, uint32 First, int32 Base) override
+    {
+        State.CheckThread();
+        if (State.ThrowDraw) throw std::runtime_error("Injected draw failure");
+        if (!State.BoundIndices.Contains(First, Count)) throw std::out_of_range("Invalid index range");
+        if (!State.FrameOpen || !State.PipelineBound || !State.VertexBound || !State.BoundUniform ||
+            Count != 36 || First || Base) throw std::logic_error("Invalid cube draw");
+        ++State.Draws;
+        State.Events.emplace_back("draw");
     }
     void RHIDrawPrimitive(ERHIPrimitiveType Primitive, uint32 Base, uint32 Count, uint32 Instances) override
     {
@@ -166,7 +194,7 @@ public:
     }
     void RHIClearBindings() noexcept override
     {
-        State.CheckThread(); State.PipelineBound = State.VertexBound = false;
+        State.CheckThread(); State.PipelineBound = State.VertexBound = false; State.BoundIndices = {};
         State.Events.emplace_back("unbind");
     }
 };

@@ -156,6 +156,8 @@ void CancelledFrameAdmission()
 			throw 7;
 		}));
 	REQUIRE(Limiter.EndFrame());
+	uint32 Pending = 0;
+	REQUIRE(Limiter.TryBeginFrame(&Pending) == EFrameAdmission::WouldBlock && Pending == 1);
 	Gate.Release();
 	REQUIRE(!Limiter.BeginFrame());
 	REQUIRE(!Limiter.Drain());

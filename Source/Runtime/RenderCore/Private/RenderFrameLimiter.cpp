@@ -18,6 +18,11 @@ bool FRenderFrameLimiter::IsOwner() const noexcept
 
 EFrameAdmission FRenderFrameLimiter::TryBeginFrame() noexcept
 {
+	return TryBeginFrame(nullptr);
+}
+
+EFrameAdmission FRenderFrameLimiter::TryBeginFrame(uint32* OutPending) noexcept
+{
 	if (!IsOwner() || FrameOpen)
 		return EFrameAdmission::InvalidCall;
 
@@ -38,6 +43,9 @@ EFrameAdmission FRenderFrameLimiter::TryBeginFrame() noexcept
 
 		Frames.pop_front();
 	}
+
+	if (OutPending)
+		*OutPending = static_cast<uint32>(Frames.size());
 
 	if (Frames.size() >= MaxFrames)
 		return EFrameAdmission::WouldBlock;

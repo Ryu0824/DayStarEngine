@@ -19,6 +19,7 @@ FRHIVertexBuffer* FD3D11DynamicRHI::RHICreateVertexBuffer(uint32 Size, uint32 Us
 		return nullptr;
 
 	++State.BufferCreations;
+	DS_STAT_INC(BufferCreates);
 
 	return Buffer.release();
 }
@@ -40,6 +41,8 @@ FRHIUniformBuffer* FD3D11DynamicRHI::RHICreateUniformBuffer(uint32 Size)
 
 	if (!State.Check(State.Device->CreateBuffer(&Desc, nullptr, Native->Buffer.GetAddressOf()), DTEXT("CreateUniformBuffer")))
 		return nullptr;
+
+	DS_STAT_INC(BufferCreates);
 
 	return Native.release();
 }

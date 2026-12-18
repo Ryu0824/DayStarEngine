@@ -9,6 +9,12 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Binaries)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Binaries)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Lib)
 
+option(DAYSTAR_ENABLE_STATS "Collect frame counters and CSV" ON)
+option(DAYSTAR_ENABLE_PROFILING "Measure detailed CPU scopes" OFF)
+if(DAYSTAR_ENABLE_PROFILING AND NOT DAYSTAR_ENABLE_STATS)
+	message(FATAL_ERROR "Detailed profiling requires DAYSTAR_ENABLE_STATS")
+endif()
+
 add_subdirectory(Source/Runtime/Core)
 add_subdirectory(Source/Runtime/CoreUObject)
 add_subdirectory(Source/Runtime/RHI)

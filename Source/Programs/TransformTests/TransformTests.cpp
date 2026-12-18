@@ -21,6 +21,8 @@ int main()
         REQUIRE((A * B).Transform(FVector4::Point(X)).X == 8);
         REQUIRE((B * A).Transform(FVector4::Point(X)).X == 5);
         REQUIRE(Close(FMatrix::MakeRotationZ(FMath::Pi / 2).Transform(FVector4::Point(X)).Y, 1));
+        REQUIRE(Close(FMatrix::MakeRotationX(FMath::Pi / 2).Transform(FVector4::Point(Y)).Z, 1));
+        REQUIRE(Close(FMatrix::MakeRotationY(FMath::Pi / 2).Transform(FVector4::Point(Z)).X, 1));
         auto V = FMatrix::MakeLookAt({ -200,0,0 }, {}, Z);
         auto P = FMatrix::MakePerspective(FMath::Pi / 3, 2, 10, 100000);
         auto Focus = V.Transform(FVector4::Point({ 0,7,9 }));

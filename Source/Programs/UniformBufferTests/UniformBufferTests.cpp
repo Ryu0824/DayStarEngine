@@ -1,6 +1,7 @@
 #include "../TestSupport/FakeWindowHarness.h"
-#include "SimpleTriangleRenderer.h"
+#include "SimpleMeshRenderer.h"
 #include <iostream>
+#include "Stats/Stats.h"
 #define REQUIRE(X) do { if (!(X)) throw std::runtime_error(#X); } while(false)
 struct FTag { static const DCHAR* Name() { return DTEXT("UniformContract"); } };
 void SnapshotAndReuse()
@@ -17,7 +18,7 @@ void SnapshotAndReuse()
             FFakeDynamicRHI RHI(State);
             RHI.Init(); Cmd.BindBackend(RHI);
             FFakePresentation Output(State);
-            FSimpleTriangleRenderer Renderer;
+            FSimpleMeshRenderer Renderer;
             Renderer.Initialize(RHI, DTEXT("fake"));
             {
                 TRHIResourceRef<FRHIUniformBuffer> Temp(RHI.RHICreateUniformBuffer(64));
@@ -29,7 +30,12 @@ void SnapshotAndReuse()
             for (int I = 0;I < 2;++I)
             {
                 REQUIRE(Output.BeginFrame(Packet.Output).Status == ERHIPresentStatus::Ready);
+                CurrentFrameStats() = {};
                 Renderer.Draw(Cmd, Packet);
+#if DAYSTAR_ENABLE_STATS
+                REQUIRE(CurrentFrameStats().UploadBytes == (I == 0 ? 64u : 0u));
+                REQUIRE(CurrentFrameStats().IndexedDrawCalls == 1);
+#endif
                 Output.Present(true);
             }
             Renderer.Shutdown();

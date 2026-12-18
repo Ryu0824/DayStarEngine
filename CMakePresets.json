@@ -13,7 +13,9 @@
       "architecture": "x64",
       "binaryDir": "${sourceDir}/out/build/windows-vs2026",
       "cacheVariables": {
-        "BUILD_TESTING": "ON"
+        "BUILD_TESTING": "ON",
+        "DAYSTAR_ENABLE_STATS": "ON",
+        "DAYSTAR_ENABLE_PROFILING": "ON"
       }
     },
     {
@@ -43,6 +45,7 @@
       "cacheVariables": {
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_ENABLE_PROFILING": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "ON"
       }
     },
@@ -55,7 +58,9 @@
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "OFF",
-        "CMAKE_BUILD_APP": "ON"
+        "CMAKE_BUILD_APP": "ON",
+        "DAYSTAR_ENABLE_STATS": "ON",
+        "DAYSTAR_ENABLE_PROFILING": "OFF"
       }
     },
     {

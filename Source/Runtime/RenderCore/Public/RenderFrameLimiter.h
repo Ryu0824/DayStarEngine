@@ -20,6 +20,7 @@ public:
 	FRenderFrameLimiter& operator=(const FRenderFrameLimiter&) = delete;
 	bool BeginFrame() noexcept;
 	EFrameAdmission TryBeginFrame() noexcept;
+	EFrameAdmission TryBeginFrame(uint32* OutPending) noexcept;
 	bool EndFrame() noexcept;
 	bool Drain() noexcept;
 

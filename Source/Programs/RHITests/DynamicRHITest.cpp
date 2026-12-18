@@ -36,7 +36,10 @@ public:
 	FRHIUniformBuffer* RHICreateUniformBuffer(uint32) override { return nullptr; }
 	bool RHIUpdateUniformBuffer(FRHIUniformBuffer*, const void*, uint32) override { return false; }
 	void RHISetUniformBuffer(ERHIShaderStage, uint32, FRHIUniformBuffer*) override {}
-	void RHIClearBindings() noexcept override {}
+	FRHIIndexBuffer* RHICreateIndexBuffer(FRHIIndexBufferDesc, const void*, uint32) override { return nullptr; }
+    void RHISetIndexBuffer(FRHIIndexBuffer*) override {}
+    void RHIDrawIndexedPrimitive(uint32, uint32, int32) override { bDrawCalled = true; }
+    void RHIClearBindings() noexcept override {}
 
 	virtual FRHIVertexBuffer* RHICreateVertexBuffer(uint32 Size, uint32 Usage, const void* CreateData) override
 	{

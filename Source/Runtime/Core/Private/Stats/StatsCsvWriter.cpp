@@ -19,16 +19,17 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 		std::ofstream Summary(Root / "FrameStats.summary.csv");
 
 		Frames.imbue(std::locale::classic());
-		Frames.imbue(std::locale::classic());
+		Summary.imbue(std::locale::classic());
 
 		if (!Frames || !Summary)
 			return false;
 
-		Frames << "frame,steady,presented,resized,resumed,gameNs,admissionwaitNs,renderNs,presentNs,"
+		Frames << "frame,steady,presented,resized,resumed,gameNs,admissionWaitNs,renderNs,presentNs,"
 			"drawCalls,indexedDrawCalls,indices,triangles,uploadBytes,bufferCreates,depthCreates,"
-			"matrixNs,meshDrawNs,profiling\n";
+			"matrixNs,meshDrawNs,profiling,frameIntervalsNs,wouldBlockCount,waitCallCount,maxSingleWaitNs,framesInFlight\n";
 
 		std::vector<uint64> GameTimes, RenderTimes, Presents, Waits;
+		std::vector<uint64> Intervals, Blocks, Calls, Peaks, Depths, Uploads;
 #if DAYSTAR_ENABLE_PROFILING
 		std::vector<uint64> Matrices, Draws;
 #endif
@@ -41,8 +42,9 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 					<< R.PresentNs << ',' << R.DrawCalls << ',' << R.IndexedDrawCalls << ',' << R.IndexCount << ','
 					<< R.TriangleCount << ',' << R.UploadBytes << ',' << R.BufferCreates << ','
 					<< R.DepthBufferCreates << ',' << G.MatrixNs << ',' << R.MeshDrawNs << ','
-					<< DAYSTAR_ENABLE_PROFILING << '\n';
-
+					<< DAYSTAR_ENABLE_PROFILING << ',' << G.FrameIntervalNs << ',' << G.WouldBlockCount
+					<< ',' << G.WaitCallCount << ',' << G.MaxSingleWaitNs << ',' << G.FramesInFlight << '\n';
+	
 				if (!Steady)
 					return;
 
@@ -50,12 +52,18 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 				RenderTimes.push_back(R.WorkNs);
 				Presents.push_back(R.PresentNs);
 				Waits.push_back(G.AdmissionWaitNs);
+				Intervals.push_back(G.FrameIntervalNs);
+				Blocks.push_back(G.WouldBlockCount);
+				Calls.push_back(G.WaitCallCount);
+				Peaks.push_back(G.MaxSingleWaitNs);
+				Depths.push_back(G.FramesInFlight);
+				Uploads.push_back(R.UploadBytes);
 #if DAYSTAR_ENABLE_PROFILING
 				Matrices.push_back(G.MatrixNs);
-				Draw.push_back(R.MeshDrawNs);
+				Draws.push_back(R.MeshDrawNs);
 #endif
 			});
-		Summary << "metic,count,min,median,mean,p95,p99,max,gameDropped,renderDropped,unmatched\n";
+		Summary << "metric,count,min,median,mean,p95,p99,max,gameDropped,renderDropped,unmatched\n";
 
 		auto Emit = [&](const char* Name, std::vector<uint64>& V)
 			{
@@ -84,8 +92,14 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 		Emit("renderNs", RenderTimes);
 		Emit("presentNs", Presents);
 		Emit("admissionWaitNs", Waits);
+		Emit("frameIntervalNs", Intervals);
+		Emit("wouldBlockCount", Blocks);
+		Emit("waitCallCount", Calls);
+		Emit("maxSingleWaits", Peaks);
+		Emit("framesInFlight", Depths);
+		Emit("uploadBytes", Uploads);
 
-#if DAYSTAR_ENABLE_RPOFILING
+#if DAYSTAR_ENABLE_PROFILING
 		Emit("matrixNs", Matrices);
 		Emit("meshDrawNs", Draws);
 #endif

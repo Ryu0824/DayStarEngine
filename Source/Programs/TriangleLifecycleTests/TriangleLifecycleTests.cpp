@@ -29,23 +29,24 @@ void ReuseAndRouting()
     auto& S = Module.State;
     for (uint32 I = 0; I < 128; ++I) REQUIRE(Loop.Tick());
     FlushFakeRenderer();
-    REQUIRE(S.Draws == 128 && S.ResourceAttempts == 5 && S.LiveResources == 5);
+    REQUIRE(S.Draws == 128 && S.ResourceAttempts == 6 && S.LiveResources == 6);
     REQUIRE(S.BufferCreations == 1 && S.ShaderCreations == 2 && S.PipelineCreations == 1);
-    const std::vector<std::string> FirstFrame = { "begin","viewport","pipeline","vertices","draw","present" };
+    const std::vector<std::string> FirstFrame = { "begin","viewport","pipeline","vertices","indices","draw","present" };
     REQUIRE(S.Events.size() >= FirstFrame.size() && std::equal(FirstFrame.begin(), FirstFrame.end(), S.Events.begin()));
     auto Handler = App->GetMessageHandler();
     Handler->OnWindowResized(600, 400, false); Handler->OnWindowResized(1000, 800, false);
     REQUIRE(Loop.Tick()); FlushFakeRenderer();
     REQUIRE(S.ViewWidth == 1000 && S.ViewHeight == 800 && S.Resizes == 1);
     REQUIRE(Loop.Tick()); FlushFakeRenderer();
-    REQUIRE(S.Resizes == 1 && S.ResourceAttempts == 5);
+    REQUIRE(S.Resizes == 1 && S.ResourceAttempts == 6);
     Handler->OnWindowResized(0, 0, true);
     bool Waited = false;
     App->OnWait = [&] { Waited = true; Handler->OnWindowResized(1000, 800, false); };
     REQUIRE(Loop.Tick()); FlushFakeRenderer();
-    REQUIRE(Waited && S.Draws == 131 && S.ResourceAttempts == 5);
+    REQUIRE(Waited && S.Draws == 131 && S.ResourceAttempts == 6);
     REQUIRE(Services.GetRenderStats().DrawCalls == 131);
     REQUIRE(Loop.Exit());
+    REQUIRE(Services.GetRenderStats().UniformBufferCreations == 1);
     REQUIRE(S.LiveResources == 0 && S.CorrectOrder && S.CorrectThread && App->Window->CorrectOrder);
     auto Find = [&](const char* Event) { return std::find(S.Events.begin(), S.Events.end(), Event); };
     REQUIRE(Find("unbind") < Find("pipeline.destroy"));
@@ -90,7 +91,7 @@ int main()
     try
     {
         MissingBackend();
-        for (uint32 Stage = 1; Stage <= 5; ++Stage) ResourceFailure(Stage);
+        for (uint32 Stage = 1; Stage <= 6; ++Stage) ResourceFailure(Stage);
         ReuseAndRouting(); NonDrawableStatus(ERHIPresentStatus::Occluded);
         NonDrawableStatus(ERHIPresentStatus::Suspended); DrawFailure();
         std::cout << "Triangle lifecycle tests passed\n"; return 0;

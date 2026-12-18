@@ -84,6 +84,7 @@ void FSimpleMeshRenderer::Draw(FRHICommandListImmediate& Commands, const FRender
 	if (!Width || !Height)
 		return;
 
+	DS_PROFILE_SCOPE(MeshDraw);
 	Commands.SetViewport(0, 0, 0, static_cast<float>(Width), static_cast<float>(Height), 1);
 	Commands.SetGraphicsPipeline(Pipeline.Get());
 
@@ -97,6 +98,7 @@ void FSimpleMeshRenderer::Draw(FRHICommandListImmediate& Commands, const FRender
 			std::chrono::steady_clock::now() - Start).count();
 		++Stats.Updates;
 		Stats.Bytes += sizeof(Frame.Transform);
+		DS_STAT_ADD(UploadBytes, sizeof(Frame.Transform));
 		Uploaded = true;
 		LastRevision = Frame.Revision;
 	}

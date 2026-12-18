@@ -4,11 +4,11 @@
 #include <memory>
 
 #ifndef DAYSTAR_ENABLE_STATS
-#define DYASTAR_ENABLE_STATS 1
+#define DAYSTAR_ENABLE_STATS 1
 #endif
 
 #ifndef DAYSTAR_ENABLE_PROFILING
-#define DAYSTAR_ENABLE_PROFLING 0
+#define DAYSTAR_ENABLE_PROFILING 0
 #endif
 
 struct FFrameStatsRow
@@ -17,6 +17,8 @@ struct FFrameStatsRow
 	uint64 DrawCalls = 0, IndexedDrawCalls = 0, IndexCount = 0, TriangleCount = 0;
 	uint64 UploadBytes = 0, BufferCreates = 0, DepthBufferCreates = 0;
 	uint64 MatrixNs = 0, MeshDrawNs = 0;
+	uint64 FrameIntervalNs = 0, MaxSingleWaitNs = 0;
+	uint32 WouldBlockCount = 0, WaitCallCount = 0, FramesInFlight = 0;
 	bool Resized = false, Presented = false, Resumed = false;
 };
 

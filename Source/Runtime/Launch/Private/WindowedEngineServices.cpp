@@ -246,6 +246,9 @@ bool FWindowedEngineServices::StartRenderer()
 
 void FWindowedEngineServices::Tick()
 {
+#if DAYSTAR_ENABLE_STATS
+	FFrameStatsRow Pending{};
+#endif
 	for (;;)
 	{
 		State->Application->PumpMessages(0.0f);
@@ -269,13 +272,28 @@ void FWindowedEngineServices::Tick()
 			continue;
 		}
 
+#if DAYSTAR_ENABLE_STATS
+		uint32 InFlight = 0;
+		const auto Admission = State->Limiter->TryBeginFrame(&InFlight);
+		if (InFlight > Pending.FramesInFlight)
+			Pending.FramesInFlight = InFlight;
+#else
 		const auto Admission = State->Limiter->TryBeginFrame();
+#endif
 
 		if (Admission == EFrameAdmission::WouldBlock)
 		{
 			const auto Begin = FClock::now();
 			State->Application->WaitForEvents(1);
+			const uint64 WaitNs = Elapsed(Begin);
 			State->AdmissionWaitNanoseconds += Elapsed(Begin);
+#if DAYSTAR_ENABLE_STATS
+			++Pending.WouldBlockCount;
+			++Pending.WaitCallCount;
+			Pending.AdmissionWaitNs += WaitNs;
+			if (WaitNs > Pending.MaxSingleWaitNs)
+				Pending.MaxSingleWaitNs = WaitNs;
+#endif
 			continue;
 		}
 
@@ -333,7 +351,7 @@ void FWindowedEngineServices::Tick()
 				Render.Presented = Result.Status == ERHIPresentStatus::Presented;
 				S->Capture.Render.Publish(Render);
 #endif
-				S->RenderCpuNanoseconds.fetch_add(Elapsed(Begin), std::memory_order_relaxed);
+				S->RenderCpuNanoseconds.fetch_add(TotalNs, std::memory_order_relaxed);
 				S->PresentNanoSeconds.fetch_add(Result.PresentNanoseconds, std::memory_order_relaxed);
 				if (Result.Resized)
 					S->ResizeCount.fetch_add(1, std::memory_order_relaxed);
@@ -391,13 +409,32 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 		const auto Stats = GetRenderStats();
 
 #if DAYSTAR_ENABLE_STATS
-		if (State->NativeBackend && State->Capture.Game.Num() && !State->Capture.WriteCsv("Saved/Profiling")) 
+		if (State->NativeBackend && State->Capture.Game.Num()) 
+		{
+			uint64 MatchedBytes = 0;
+			const uint32 Pairs = State->Capture.VisitPairs([&](const auto&, const auto& Row)
+				{
+					MatchedBytes += Row.UploadBytes;
+				});
+
+			const FLogCategoryBase ProfileLog(DTEXT("Stats"));
+			const bool Complete = Pairs == Stats.SubmittedFrames && !!State->Capture.Render.Lost()
+				&& !State->Capture.Game.Lost() && Pairs == State->Capture.Render.Num();
+			DS_LOG(ProfileLog, ELogVerbosity::Log, 
+				DTEXT("M12.1-A polling: paris = %u capturedUploadBytes=%llu complete=%u"),
+				Pairs, static_cast<unsigned long long>(MatchedBytes),static_cast<unsigned>(Complete));
+			if (Complete && MatchedBytes != Stats.UniformBufferUploadBytes)
+			{
+				DS_LOG(ProfileLog, ELogVerbosity::Warning, DTEXT("Frame and uniform upload counters disagree"));
+			}
+		}
+
+		if (State->NativeBackend && State->Capture.Game.Num() && !State->Capture.WriteCsv("Saved/Profiling"))
 		{
 			const FLogCategoryBase ProfileLog(DTEXT("Stats"));
 			DS_LOG(ProfileLog, ELogVerbosity::Warning, DTEXT("Could not write frame statistics"));
 		}
 #endif
-
 		const FLogCategoryBase Category(DTEXT("WindowedEngine"));
 		DS_LOG(Category, ELogVerbosity::Log,
 			DTEXT("Render stats: submitted=%llu presented=%llu resize=%llu admissionWaitNs=%llu renderCpuNs=%llu presentCallNs=%llu draws=%llu"),
