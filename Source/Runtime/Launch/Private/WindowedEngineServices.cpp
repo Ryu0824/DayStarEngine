@@ -303,7 +303,7 @@ void FWindowedEngineServices::Tick()
 		const auto Time = State->Clock.Advance(Now);
 #if DAYSTAR_ENABLE_STATS
 		auto& Game = CurrentFrameStats();
-		Game = {};
+		Game = Pending;
 		Game.FrameNumber = Time.FrameNumber;
 		Game.Resumed = Time.FrameNumber > 1 && Time.DeltaSeconds == 0;
 		Game.AdmissionWaitNs = State->AdmissionWaitNanoseconds - State->LastWait;
