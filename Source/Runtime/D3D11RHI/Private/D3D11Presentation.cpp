@@ -1,253 +1,217 @@
-#include "RHIPresentation.h"
-#include "Logging/LogMacros.h"
-#include "MISC/AssertionMacros.h"
-#include <windows.h>
-#include <d3d11.h>
-#include <dxgi1_2.h>
-#include <wrl/client.h>
-#include <chrono>
-#include <thread>
-#include <exception>
+#include "Stats/Stats.h"
+#include "D3D11RHIPrivate.h"
 
-namespace
+class FD3D11Presentation final : public IRHIPresentation
 {
-	using Microsoft::WRL::ComPtr;
+	FD3D11State& State;
+	ComPtr<IDXGISwapChain1> SwapChain;
+	ComPtr<ID3D11RenderTargetView> Target;
+	ComPtr<ID3D11DepthStencilView> Depth;
 
-	void LogFailure(const DCHAR* Operation, HRESULT Result, ID3D11Device* Device = nullptr)
+	uint32 Width = 0;
+	uint32 Height = 0;
+
+	bool Occluded = false;
+	bool CreateTarget()
 	{
-		try
-		{
-			const FLogCategoryBase Category(DTEXT("D3D11RHI"));
-			const HRESULT Reason = Device ? Device->GetDeviceRemovedReason() : S_OK;
+		ComPtr<ID3D11Texture2D> Buffer;
+		if (!(State.Check(SwapChain->GetBuffer(0, IID_PPV_ARGS(Buffer.GetAddressOf())), DTEXT("GetBuffer")) &&
+			State.Check(State.Device->CreateRenderTargetView(Buffer.Get(), nullptr, Target.ReleaseAndGetAddressOf()), DTEXT("CreateRTV"))))
+			return false;
 
-			DS_LOG(Category, ELogVerbosity::Error, DTEXT("%s failed: HRESULT = 0x%08X, device reason = 0x%08X"),
-				Operation, static_cast<unsigned>(Result), static_cast<unsigned>(Reason));
-		}
-		catch (...) {}
+		D3D11_TEXTURE2D_DESC Color{};
+		Buffer->GetDesc(&Color);
+		D3D11_TEXTURE2D_DESC Spec{};
+		Spec.Width = Color.Width;
+		Spec.Height = Color.Height;
+		Spec.SampleDesc = Color.SampleDesc;
+		Spec.ArraySize = Spec.MipLevels = 1;
+		Spec.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		Spec.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+		ComPtr<ID3D11Texture2D> Texture;
+		if (!State.Check(State.Device->CreateTexture2D(&Spec, nullptr, Texture.GetAddressOf()), DTEXT("CreateDepth")) ||
+			!State.Check(State.Device->CreateDepthStencilView(Texture.Get(), nullptr, Depth.ReleaseAndGetAddressOf()), DTEXT("CreateDSV")))
+			return false;
+
+		++State.DepthCreations;
+		DS_STAT_INC(DepthBufferCreates);
+		return true;
 	}
 
-	class FD3D11Presentation final : public IRHIPresentation
+public:
+	explicit FD3D11Presentation(FD3D11State& In)
+		:State(In)
 	{
-		const std::thread::id Owner = std::this_thread::get_id();
-		ComPtr<ID3D11Device> Device;
-		ComPtr<ID3D11DeviceContext> Context;
-		ComPtr<IDXGISwapChain1> SwapChain;
-		ComPtr<ID3D11RenderTargetView> Target;
+		State.Require();
+		++State.LiveOutputs;
+	}
 
-		uint32 Width = 0;
-		uint32 Height = 0;
+	~FD3D11Presentation() override
+	{
+		DestroyOutput();
+		--State.LiveOutputs;
+	}
 
-		bool Occluded = false;
-		bool OnOwner() const noexcept
-		{
-			if (Owner == std::this_thread::get_id())
-				return true;
+	bool BelongsTo(const FD3D11State& In) const noexcept
+	{
+		return &State == &In;
+	}
 
-			LogFailure(DTEXT("Render thread ownership"), E_UNEXPECTED);
+	bool CreateOutput(const FRHIOutputDesc& Desc)
+	{
+		if (!State.OnOwner() || !State.Device || SwapChain || !Desc.NatvieWindow || !Desc.Width || !Desc.Height)
 			return false;
-		}
 
-		bool Check(HRESULT Result, const DCHAR* Operation) const noexcept
-		{
-			if (SUCCEEDED(Result))
-				return true;
-			LogFailure(Operation, Result, Device.Get());
+		ComPtr<IDXGIDevice> DXGIDevice;
+		ComPtr<IDXGIAdapter> Adapter;
+		ComPtr<IDXGIFactory2> Factory;
+
+		if (!State.Check(State.Device.As(&DXGIDevice), DTEXT("Query DXGI device")) ||
+			!State.Check(DXGIDevice->GetAdapter(Adapter.GetAddressOf()), DTEXT("GetAdapter")) ||
+			!State.Check(Adapter->GetParent(IID_PPV_ARGS(Factory.GetAddressOf())), DTEXT("GetFactory")))
 			return false;
+
+		DXGI_SWAP_CHAIN_DESC1 Spec{};
+		Spec.Width = Desc.Width;
+		Spec.Height = Desc.Height;
+		Spec.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		Spec.SampleDesc.Count = 1;
+		Spec.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+		Spec.BufferCount = 2;
+		Spec.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+		Spec.Scaling = DXGI_SCALING_STRETCH;
+		Spec.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+
+		HWND Window = static_cast<HWND>(Desc.NatvieWindow);
+
+		if (!State.Check(Factory->CreateSwapChainForHwnd(State.Device.Get(), Window, &Spec, nullptr, nullptr, SwapChain.GetAddressOf()), DTEXT("CreateSwapChainForHwnd")))
+			return false;
+
+		if (!State.Check(Factory->MakeWindowAssociation(Window, DXGI_MWA_NO_ALT_ENTER), DTEXT("MakeWindowAssociation")))
+			return false;
+
+		Width = Desc.Width;
+		Height = Desc.Height;
+
+		return CreateTarget();
+	}
+
+	FRHIPresentResult BeginFrame(const FRHIPresentFrame& Frame) override
+	{
+		FRHIPresentResult Result;
+
+		if (!State.OnOwner() || !SwapChain || !State.Context || State.FrameOpen)
+			return Result;
+
+		if (!Frame.Width || !Frame.Height)
+		{
+			Result.Status = ERHIPresentStatus::Suspended;
+			return Result;
 		}
 
-		bool CreateTarget()
+		if (Frame.Width != Width || Frame.Height != Height)
 		{
-			ComPtr<ID3D11Texture2D> Buffer;
+			State.Context->OMSetRenderTargets(0, nullptr, nullptr);
+			Depth.Reset();
+			Target.Reset();
 
-			return Check(SwapChain->GetBuffer(0, IID_PPV_ARGS(Buffer.GetAddressOf())), DTEXT("GetBuffer")) &&
-				Check(Device->CreateRenderTargetView(Buffer.Get(), nullptr, Target.ReleaseAndGetAddressOf()), DTEXT("CreateRTV"));
-		}
-
-	public:
-		~FD3D11Presentation() override { ShutdownDevice(); }
-
-		bool InitializeDevice() override
-		{
-			if (!OnOwner() || Device)
-				return false;
-			UINT Flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-#ifndef NDEBUG
-			Flags |= D3D11_CREATE_DEVICE_DEBUG;
-#endif
-
-			const D3D_FEATURE_LEVEL Levels[] = { D3D_FEATURE_LEVEL::D3D_FEATURE_LEVEL_11_0 };
-			auto Create = [&] {return D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags,
-				Levels, 1, D3D11_SDK_VERSION, Device.GetAddressOf(), nullptr, Context.GetAddressOf());};
-
-			HRESULT Result = Create();
-
-			if (Result == DXGI_ERROR_SDK_COMPONENT_MISSING && (Flags & D3D11_CREATE_DEVICE_DEBUG))
-			{
-				const FLogCategoryBase Category(DTEXT("D3D11RHI"));
-				DS_LOG(Category, ELogVerbosity::Warning, DTEXT("Debug layer unavailable; retrying without it."));
-				Context.Reset(); Device.Reset();
-				Flags &= ~D3D11_CREATE_DEVICE_DEBUG;
-				Result = Create();
-			}
-
-			if (!Check(Result, DTEXT("D3D11CreateDevice")))
-				return false;
-
-			check(Device.Get() && Context.Get());
-			return Device.Get() && Context.Get();
-		}
-
-		bool CreateOutput(const FRHIOutputDesc& Desc) override
-		{
-			if (!OnOwner() || !Device || SwapChain || !Desc.NatvieWindow || !Desc.Width || !Desc.Height)
-				return false;
-
-			ComPtr<IDXGIDevice> DXGIDevice;
-			ComPtr<IDXGIAdapter> Adapter;
-			ComPtr<IDXGIFactory2> Factory;
-
-			if (!Check(Device.As(&DXGIDevice), DTEXT("Query DXGI device")) ||
-				!Check(DXGIDevice->GetAdapter(Adapter.GetAddressOf()), DTEXT("GetAdapter")) ||
-				!Check(Adapter->GetParent(IID_PPV_ARGS(Factory.GetAddressOf())), DTEXT("GetFactory")))
-				return false;
-
-			DXGI_SWAP_CHAIN_DESC1 Spec{};
-			Spec.Width = Desc.Width;
-			Spec.Height = Desc.Height;
-			Spec.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-			Spec.SampleDesc.Count = 1;
-			Spec.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-			Spec.BufferCount = 2;
-			Spec.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-			Spec.Scaling = DXGI_SCALING_STRETCH;
-			Spec.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-
-			HWND Window = static_cast<HWND>(Desc.NatvieWindow);
-
-			if (!Check(Factory->CreateSwapChainForHwnd(Device.Get(), Window, &Spec, nullptr, nullptr, SwapChain.GetAddressOf()), DTEXT("CreateSwapChainForHwnd")))
-				return false;
-
-			if (!Check(Factory->MakeWindowAssociation(Window, DXGI_MWA_NO_ALT_ENTER), DTEXT("MakeWindowAssociation")))
-				return false;
-
-			Width = Desc.Width;
-			Height = Desc.Height;
-
-			return CreateTarget();
-		}
-
-		FRHIPresentResult RenderFrame(const FRHIPresentFrame& Frame) override
-		{
-			FRHIPresentResult Result;
-			if (!OnOwner() || !SwapChain || !Context)
+			if (!State.Check(SwapChain->ResizeBuffers(0, Frame.Width, Frame.Height, DXGI_FORMAT_UNKNOWN, 0), DTEXT("ResizeBuffers")))
 				return Result;
 
-			if (!Frame.Width || !Frame.Height)
-			{
-				Result.Status = ERHIPresentStatus::Suspended;
-			}
+			Width = Frame.Width;
+			Height = Frame.Height;
 
-			if (Frame.Width != Width || Frame.Height != Height)
-			{
-				Context->OMSetRenderTargets(0, nullptr, nullptr);
-				Target.Reset();
-
-				if (!Check(SwapChain->ResizeBuffers(0, Frame.Width, Frame.Height, DXGI_FORMAT_UNKNOWN, 0), DTEXT("ResizeBuffers")))
-					return Result;
-
-				Width = Frame.Width; Height = Frame.Height;
-
-				if (!CreateTarget())
-					return Result;
-
-				Result.Resized = true;
-			}
-
-			if (Occluded)
-			{
-				const HRESULT Probe = SwapChain->Present(0, DXGI_PRESENT_TEST);
-				if (Probe == DXGI_STATUS_OCCLUDED)
-				{
-					Result.Status = ERHIPresentStatus::Occluded;
-				}
-				if (!Check(Probe, DTEXT("Present visibility probe")))
-					return Result;
-
-				Occluded = false;
-			}
-
-			if (!Target)
+			if (!CreateTarget())
 				return Result;
 
-			ID3D11RenderTargetView* View = Target.Get();
-			Context->OMSetRenderTargets(1, &View, nullptr);
-			Context->ClearRenderTargetView(View, Frame.ClearColor);
-			const auto Begin = std::chrono::steady_clock::now();
-			const HRESULT Presented = SwapChain->Present(Frame.VSync ? 1 : 0, 0);
+			Result.Resized = true;
+		}
 
-			Result.PresentNanoseconds = static_cast<uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-				std::chrono::steady_clock::now() - Begin).count());
-
-			if (Presented == DXGI_STATUS_OCCLUDED)
+		if (Occluded)
+		{
+			const HRESULT Probe = SwapChain->Present(0, DXGI_PRESENT_TEST);
+			if (Probe == DXGI_STATUS_OCCLUDED)
 			{
-				Occluded = true;
 				Result.Status = ERHIPresentStatus::Occluded;
 			}
-			else if (Check(Presented, DTEXT("Present")))
-				Result.Status = ERHIPresentStatus::Presented;
+			if (!State.Check(Probe, DTEXT("Present visibility probe")))
+				return Result;
 
-			return Result;
-		}
-
-		void DestroyOutput() noexcept override
-		{
-			if (!OnOwner())
-				std::terminate();
-			if (Context)
-				Context->ClearState();
-
-			Target.Reset(); SwapChain.Reset();
-			Width = Height = 0;
 			Occluded = false;
-
-			if (Context)
-				Context->Flush();
 		}
 
-		void ShutdownDevice() noexcept override
-		{
-			DestroyOutput();
-			Context.Reset();
-			Device.Reset();
-		}
-	};
-
-	class FD3D11RHIModule final : public IRHIPresentationModule
-	{
-		unsigned LivePresentations = 0;
-	public:
-		IRHIPresentation* CreatePresentation() override
-		{
-			auto* Result = new FD3D11Presentation();
-			++LivePresentations;
+		if (!Target)
 			return Result;
-		}
 
-		void DestroyPresentation(IRHIPresentation* Presentation) noexcept override
-		{
-			if (Presentation)
-			{
-				delete Presentation;
-				--LivePresentations;
-			}
-		}
+		ID3D11RenderTargetView* View = Target.Get();
+		State.Context->OMSetRenderTargets(1, &View, nullptr);
+		State.Context->ClearDepthStencilView(Depth.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+		State.Context->ClearRenderTargetView(View, Frame.ClearColor);
+		State.FrameOpen = true;
 
-		void ShutdownModule() noexcept override
+		Result.Status = ERHIPresentStatus::Ready;
+		return Result;
+
+	}
+
+	FRHIPresentResult Present(bool VSync) override
+	{
+		FRHIPresentResult Result;
+		if (!State.OnOwner() || !SwapChain || !State.FrameOpen)
+			return Result;
+		State.FrameOpen = false;
+		const auto Begin = std::chrono::steady_clock::now();
+		const HRESULT Presented = SwapChain->Present(VSync ? 1 : 0, 0);
+		Result.PresentNanoseconds = static_cast<uint64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now() - Begin).count());
+
+		if (Presented == DXGI_STATUS_OCCLUDED)
 		{
-			if (LivePresentations)
-				LogFailure(DTEXT("Module unload with live presentation"), E_UNEXPECTED);
+			Occluded = true;
+			Result.Status = ERHIPresentStatus::Occluded;
+		}
+		else if (State.Check(Presented, DTEXT("Present")))
+			Result.Status = ERHIPresentStatus::Presented;
+
+		return Result;
+	}
+
+	void DestroyOutput() noexcept override
+	{
+		if (!State.OnOwner())
 			std::terminate();
-		}
-	};
+		State.ClearBindings();
+		Depth.Reset();
+		Target.Reset();
+		SwapChain.Reset();
+		Width = Height = 0;
+		Occluded = false;
+
+		if (State.Context)
+			State.Context->Flush();
+	}
+};
+
+IRHIPresentation* FD3D11DynamicRHI::RHICreatePresentation(const FRHIOutputDesc& Desc)
+{
+	State.Require();
+	if (State.LiveOutputs)
+		throw std::logic_error("M10 supports one active output per device");
+
+	auto Output = std::make_unique<FD3D11Presentation>(State);
+	if (!Output->CreateOutput(Desc))
+		return nullptr;
+	return Output.release();
 }
-IMPLEMENT_MODULE(FD3D11RHIModule, D3D11RHI)
+
+void FD3D11DynamicRHI::RHIDestroyPresentation(IRHIPresentation* Output) noexcept
+{
+	State.RequireNoexcept();
+	if (!Output)
+		return;
+
+	auto* Native = dynamic_cast<FD3D11Presentation*>(Output);
+	if (!Native || !Native->BelongsTo(State))
+		std::terminate();
+	delete Native;
+}

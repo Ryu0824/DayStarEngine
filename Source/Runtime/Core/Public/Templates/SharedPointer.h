@@ -1,6 +1,6 @@
 #pragma once
 #include "SharedPointerInternals.h"
-#include "Misc/AssertionMacros.h"
+#include "MISC/AssertionMacros.h"
 #include <utility>
 #include <type_traits>
 

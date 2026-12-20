@@ -13,7 +13,9 @@
       "architecture": "x64",
       "binaryDir": "${sourceDir}/out/build/windows-vs2026",
       "cacheVariables": {
-        "BUILD_TESTING": "ON"
+        "BUILD_TESTING": "ON",
+        "DAYSTAR_ENABLE_STATS": "ON",
+        "DAYSTAR_ENABLE_PROFILING": "ON"
       }
     },
     {
@@ -43,6 +45,7 @@
       "cacheVariables": {
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
+        "DAYSTAR_ENABLE_PROFILING": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "ON"
       }
     },
@@ -55,7 +58,27 @@
         "BUILD_TESTING": "OFF",
         "DAYSTAR_BUILD_MEMORY_BENCHMARKS": "OFF",
         "DAYSTAR_BUILD_RENDER_SYNC_BENCHMARKS": "OFF",
-        "CMAKE_BUILD_APP": "ON" 
+        "CMAKE_BUILD_APP": "ON",
+        "DAYSTAR_ENABLE_STATS": "ON",
+        "DAYSTAR_ENABLE_PROFILING": "OFF"
+      }
+    },
+    {
+      "name": "windows-vs2026-profile",
+      "inherits": "windows-vs2026-app",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-profile",
+      "cacheVariables": {
+        "DAYSTAR_ENABLE_STATS": "ON",
+        "DAYSTAR_ENABLE_PROFILING": "ON"
+      }
+    },
+    {
+      "name": "windows-vs2026-no-stats",
+      "inherits": "windows-vs2026-app",
+      "binaryDir": "${sourceDir}/out/build/windows-vs2026-no-stats",
+      "cacheVariables": {
+        "DAYSTAR_ENABLE_STATS": "OFF",
+        "DAYSTAR_ENABLE_PROFILING": "OFF"
       }
     }
   ],
@@ -173,6 +196,108 @@
       "targets": [
         "DayStar"
       ]
+    },
+    {
+      "name": "windows-debug-triangle",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests"
+      ]
+    },
+    {
+      "name": "windows-debug-transform",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests",
+        "TransformTests",
+        "ScalarTransformTests",
+        "UniformBufferTests"
+      ]
+    },
+    {
+      "name": "windows-release-profile",
+      "configurePreset": "windows-vs2026-profile",
+      "configuration": "Release",
+      "targets": [
+        "DayStar"
+      ]
+    },
+    {
+      "name": "windows-release-no-stats",
+      "configurePreset": "windows-vs2026-no-stats",
+      "configuration": "Release",
+      "targets": [
+        "DayStar"
+      ]
+    },
+    {
+      "name": "windows-debug-indexed",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "IndexedTests"
+      ]
+    },
+    {
+      "name": "windows-debug-stats",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "StatsTests",
+        "StatsDisabledTests"
+      ]
+    },
+    {
+      "name": "windows-debug-cube",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests",
+        "TransformTests",
+        "ScalarTransformTests",
+        "UniformBufferTests",
+        "IndexedTests",
+        "StatsTests",
+        "StatsDisabledTests"
+      ]
+    },
+    {
+      "name": "windows-debug-framewait",
+      "configurePreset": "windows-vs2026",
+      "configuration": "Debug",
+      "targets": [
+        "TriangleLifecycleTests",
+        "PresentationLifecycleTests",
+        "WindowLifecycleTests",
+        "EngineLifecycleTests",
+        "RenderSyncTests",
+        "RHITests",
+        "TransformTests",
+        "ScalarTransformTests",
+        "UniformBufferTests",
+        "IndexedTests",
+        "StatsTests",
+        "StatsDisabledTests",
+        "FrameWaitTests",
+        "WindowsWaitTests"
+      ]
     }
   ],
   "testPresets": [
@@ -248,6 +373,60 @@
       "filter": {
         "include": {
           "label": "^(PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-triangle",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-transform",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-indexed",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(IndexedTests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-stats",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(StatsTests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-cube",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(IndexedTests|StatsTests|TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
+        }
+      }
+    },
+    {
+      "name": "windows-debug-framewait",
+      "inherits": "windows-debug",
+      "filter": {
+        "include": {
+          "label": "^(FrameWaitTests|IndexedTests|StatsTests|TransformTests|UniformBufferTests|TriangleTests|PresentationTests|WindowLifecycleTests|LifecycleTests|RenderSyncTests|RHITests)$"
         }
       }
     }

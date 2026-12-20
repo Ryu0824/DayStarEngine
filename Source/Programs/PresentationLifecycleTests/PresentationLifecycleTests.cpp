@@ -10,51 +10,7 @@
 #include <stdexcept>
 
 #define REQUIRE(X) do { if (!(X)) throw std::runtime_error(#X); } while (false)
-struct FTestState
-{
-    bool FailDevice = false, FailOutput = false, FatalFrame = false, ThrowFrame = false;
-    bool CorrectThread = true, Destroyed = false, OutputDestroyed = false;
-    uint32 Width = 1280, Height = 720, Frames = 0, Resizes = 0;
-    uint32 Shutdowns = 0;
-    std::atomic<bool> Finalizing{ false };
-    std::shared_future<void> FinalizerGate;
-};
-class FFakePresentation final : public IRHIPresentation
-{
-    FTestState& State;
-    void CheckThread() { State.CorrectThread = State.CorrectThread && IsInRenderingThread(); }
-public:
-    explicit FFakePresentation(FTestState& S) :State(S) { CheckThread(); }
-    bool InitializeDevice() override { CheckThread(); return !State.FailDevice; }
-    bool CreateOutput(const FRHIOutputDesc&) override { CheckThread(); return !State.FailOutput; }
-    FRHIPresentResult RenderFrame(const FRHIPresentFrame& Frame) override
-    {
-        CheckThread();
-        if (State.ThrowFrame) throw std::runtime_error("Injected render exception");
-        ++State.Frames;
-        const bool Changed = State.Width != Frame.Width || State.Height != Frame.Height;
-        State.Resizes += Changed ? 1 : 0; State.Width = Frame.Width; State.Height = Frame.Height;
-        return { State.FatalFrame ? ERHIPresentStatus::Fatal : ERHIPresentStatus::Presented,7,Changed };
-    }
-    void DestroyOutput() noexcept override { CheckThread(); State.OutputDestroyed = true; }
-    void ShutdownDevice() noexcept override
-    {
-        CheckThread(); ++State.Shutdowns;
-        State.Finalizing.store(true);
-        if (State.FinalizerGate.valid()) State.FinalizerGate.wait();
-        DestroyOutput();
-    }
-};
-class FFakeModule final : public IRHIPresentationModule
-{
-public:
-    FTestState State;
-    IRHIPresentation* CreatePresentation() override { return new FFakePresentation(State); }
-    void DestroyPresentation(IRHIPresentation* P) noexcept override
-    {
-        State.CorrectThread = State.CorrectThread && IsInRenderingThread(); delete P; State.Destroyed = true;
-    }
-};
+#include "../TestSupport/FakeTriangleRHI.h"
 struct FFakeWindow final : FGenericWindow
 {
     FTestState& State;

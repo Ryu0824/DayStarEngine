@@ -1,0 +1,7 @@
+foreach(Target TransformTests ScalarTransformTests)
+    add_executable(${Target} TransformTests.cpp)
+    target_include_directories(${Target} PRIVATE ../../Runtime/Core/Public ../../Runtime/RenderCore/Public ../../Runtime/RHI/Public)
+    add_test(NAME Engine.${Target} COMMAND ${Target})
+    set_tests_properties(Engine.${Target} PROPERTIES LABELS "TransformTests" TIMEOUT 30)
+endforeach()
+target_compile_definitions(ScalarTransformTests PRIVATE PLATFORM_ENABLE_SIMD=0)

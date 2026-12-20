@@ -28,6 +28,14 @@ option(DAYSTAR_BUILD_APP "Build the DayStar desktop application" ON)
 if(WIN32 AND DAYSTAR_BUILD_APP)
 	add_executable(DayStar WIN32 Private/Windows/LaunchWindows.cpp)
 	target_link_libraries(DayStar PRIVATE Launch)
-	add_dependencies(DayStar D3D11RHI)
+
+	add_custom_target(DayStarShaderFiles
+		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:DayStar>/Shaders"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"${PROJECT_SOURCE_DIR}/Shaders/SimpleMesh.hlsl"
+			"$<TARGET_FILE_DIR:DayStar>/Shaders/SimpleMesh.hlsl"
+		VERBATIM
+	)
+	add_dependencies(DayStar D3D11RHI DayStarShaderFiles)
 	target_compile_definitions(DayStar PRIVATE UNICODE _UNICODE)
 endif()

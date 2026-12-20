@@ -1,0 +1,4 @@
+add_executable(TriangleLifecycleTests TriangleLifecycleTests.cpp)
+target_link_libraries(TriangleLifecycleTests PRIVATE Launch)
+add_test(NAME Engine.TriangleLifecycle COMMAND TriangleLifecycleTests)
+set_tests_properties(Engine.TriangleLifecycle PROPERTIES LABELS "TriangleTests" TIMEOUT 30)

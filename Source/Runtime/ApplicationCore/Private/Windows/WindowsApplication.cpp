@@ -1,4 +1,5 @@
 #include "PlatformApplication.h"
+#include "HAL/PlatformEvent.h"
 #include "Logging/LogMacros.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -11,6 +12,14 @@
 #include <exception>
 #include <stdexcept>
 #include <thread>
+
+struct FWindowsEventAccess
+{
+	static HANDLE Get(const FPlatformEvent& Event) noexcept
+	{
+		return Event.NativeWaitHandle();
+	}
+};
 
 namespace
 {
@@ -255,6 +264,40 @@ namespace
 		bool HasFailed() const noexcept override
 		{
 			return Events->Failed;
+		}
+
+		FApplicationWaitResult WaitForEventsOrSignals(FPlatformEvent* const* Signals, uint32 Count, uint32 TimeoutMs) override
+		{
+			RequireOnwer();
+			HANDLE Handles[MAXIMUM_WAIT_OBJECTS - 1];
+			if (!Signals || !Count || Count >= MAXIMUM_WAIT_OBJECTS)
+				return{};
+
+			for (uint32 I = 0;I < Count;++I)
+			{
+				if (!Signals[I])
+					return{};
+				Handles[I] = FWindowsEventAccess::Get(*Signals[I]);
+
+				if (!Handles[I])
+					return{};
+
+				for (uint32 J = 0;J < I;++J)
+					if (Handles[J] == Handles[I])
+						return{};
+			}
+			const DWORD Result = MsgWaitForMultipleObjectsEx(Count, Handles, TimeoutMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+
+			if (Result == WAIT_TIMEOUT)
+				return { EApplicationWake::Timeout };
+			if (Result == WAIT_OBJECT_0 + Count)
+				return { EApplicationWake::Message };
+			if (Result < WAIT_OBJECT_0 + Count)
+				return { EApplicationWake::Signal,static_cast<uint32>(Result - WAIT_OBJECT_0) };
+
+			Events->Failed = true;
+			LogFailure(DTEXT("WaitForEventsOrSignals"));
+			return {};
 		}
 
 		void WaitForEvents(uint32 TimeoutMs) override

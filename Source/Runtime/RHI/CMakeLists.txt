@@ -1,5 +1,6 @@
 set(RHI_SOURCES
 	Private/DynamicRHI.cpp
+	Private/RHICommandList.cpp
 	Private/RHIResources.cpp
 )
 

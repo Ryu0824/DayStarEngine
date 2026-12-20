@@ -1,7 +1,5 @@
 #pragma once
-#include "RHIAPI.h"
 #include "CoreTypes.h"
-#include "Modules/ModuleInterface.h"
 
 struct FRHIOutputDesc
 {
@@ -18,6 +16,7 @@ struct FRHIPresentFrame
 
 enum class ERHIPresentStatus :uint8
 {
+	Ready,
 	Presented,
 	Suspended,
 	Occluded,
@@ -35,16 +34,7 @@ class IRHIPresentation
 {
 public:
 	virtual ~IRHIPresentation() = default;
-	virtual bool InitializeDevice() = 0;
-	virtual bool CreateOutput(const FRHIOutputDesc&) = 0;
-	virtual FRHIPresentResult RenderFrame(const FRHIPresentFrame&) = 0;
+	virtual FRHIPresentResult BeginFrame(const FRHIPresentFrame&) = 0;
+	virtual FRHIPresentResult Present(bool vSync) = 0;
 	virtual void DestroyOutput() noexcept = 0;
-	virtual void ShutdownDevice() noexcept = 0;
-};
-
-class IRHIPresentationModule :public IModuleInterface
-{
-public:
-	virtual IRHIPresentation* CreatePresentation() = 0;
-	virtual void DestroyPresentation(IRHIPresentation*) noexcept = 0;
 };

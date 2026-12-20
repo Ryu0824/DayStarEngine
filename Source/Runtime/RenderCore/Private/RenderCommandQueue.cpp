@@ -1,6 +1,7 @@
 #include "RenderCommandQueue.h"
 #include "RenderingThread.h"
 #include "CoreGlobals.h"
+#include <exception>
 #include "Logging/LogMacros.h"
 
 FRenderCommandQueue::~FRenderCommandQueue() = default;
@@ -130,7 +131,17 @@ void FRenderCommandQueue::ExecuteCommands() noexcept
 			try
 			{
 				const FLogCategoryBase Category(DTEXT("RenderingThread"));
-				DS_LOG(Category, ELogVerbosity::Error, DTEXT("Render command failed: %s"), Task->GetDebugName());
+				try { throw; }
+				catch (const std::exception& Error)
+				{
+					DS_LOG(Category, ELogVerbosity::Error, DTEXT("Render command failed: %s (%hs)")
+						, Task->GetDebugName(),Error.what());
+				}
+				catch (...)
+				{
+					DS_LOG(Category, ELogVerbosity::Error, DTEXT("Render command failed: %s (unknown exception)")
+						, Task->GetDebugName());
+				}
 			}
 			catch(...){}
 
