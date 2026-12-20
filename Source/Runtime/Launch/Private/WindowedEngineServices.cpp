@@ -28,7 +28,7 @@ namespace
 	bool ParseFrameWait(const DCHAR* Args, EFrameWaitPolicy& Policy)
 	{
 		using FView = std::basic_string_view<DCHAR>;
-		FView Text(DTEXT("-FrameWait=Event"));
+		FView Text(Args ? Args : DTEXT(""));
 		bool Found = false;
 		while (!Text.empty())
 		{
@@ -530,7 +530,7 @@ bool FWindowedEngineServices::StopRenderer() noexcept
 				});
 
 			const FLogCategoryBase ProfileLog(DTEXT("Stats"));
-			const bool Complete = Pairs == Stats.SubmittedFrames && !!State->Capture.Render.Lost()
+			const bool Complete = Pairs == Stats.SubmittedFrames && !State->Capture.Render.Lost()
 				&& !State->Capture.Game.Lost() && Pairs == State->Capture.Render.Num();
 			DS_LOG(ProfileLog, ELogVerbosity::Log,
 				DTEXT("M12.1-B %s: pairs=%u captureUploadBytes=%llu complete=%u"),

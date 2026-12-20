@@ -27,7 +27,7 @@ bool FFrameStatsCapture::WriteCsv(const char* Directory) const noexcept
 		Frames << "frame,steady,presented,resized,resumed,gameNs,admissionWaitNs,renderNs,presentNs,"
 			"drawCalls,indexedDrawCalls,indices,triangles,uploadBytes,bufferCreates,depthCreates,"
 			"matrixNs,meshDrawNs,profiling,frameIntervalNs,wouldBlockCount,waitCallCount,maxSingleWaitNs,framesInFlight,"
-			"waitPolicy,eventWakeCount,messageWakeCount,timeoutWakeCount,pumpMessagesNs,fenceCompletionsNs,wakeSample,wakeLatencyNs\n";
+			"waitPolicy,eventWakeCount,messageWakeCount,timeoutWakeCount,pumpMessagesNs,fenceFrame,fenceCompletionsNs,wakeSample,wakeLatencyNs\n";
 
 		std::vector<uint64> GameTimes, RenderTimes, Presents, Waits;
 		std::vector<uint64> Intervals, Blocks, Calls, Peaks, Depths, Uploads;
